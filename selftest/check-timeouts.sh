@@ -91,6 +91,7 @@ for lane in test race; do
 	# swapped input or a constant in env: would pass every replay.
 	for step in "$vstep" "$gostep"; do
 		got_env="$(env_of "$job" "$step")"
+		# shellcheck disable=SC2016 # literal ${{ }} template text is the point
 		filtered_env="$(printf '%s\n' "$got_env" | grep -v '^          CGO_CFLAGS: ${{ inputs.cgo-cflags }}$' || true)"
 		if [ "$filtered_env" = "          $var: \${{ inputs.$input }}" ]; then
 			ok "$job job step [$step] maps $var from inputs.$input"
