@@ -1,0 +1,37 @@
+# Live execution proof for the cgo-cflags input: calls the reusable in this
+# repo by local path with cgo-cflags set, and the boundary command asserts
+# the value arrived as CGO_CFLAGS inside the lane. The unset path is proven
+# by selftest-single-caller.yml, which passes no cgo-cflags (default '').
+# contents:read alone must suffice (fork-safety: no secrets, no extra perms).
+name: selftest-cgo-caller
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selftest-cgo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cgo:
+    uses: ./.github/workflows/go-collector-ci.yml
+    with:
+      module: cgo-probe-fixture
+      working-directory: selftest/cgo-probe
+      go-version-file: selftest/cgo-probe/go.mod
+      cgo-cflags: '-std=gnu17'
+      run-lint: true
+      run-test: true
+      run-race: true
+      run-shell: false
+      run-image: false
+      run-boundary: true
+      boundary-command: test "$CGO_CFLAGS" = "-std=gnu17" && test "$(go env CGO_CFLAGS)" = "-std=gnu17"
+      run-govulncheck: false
+      run-gosec: false
+      run-actionlint: false

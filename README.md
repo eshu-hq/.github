@@ -86,6 +86,18 @@ jobs:
       postgres-extra-databases: claimplane_test_server,claimplane_test_coordinator
 ```
 
+- `CGO_CFLAGS` for every Go-compiling lane step (single-module entrypoint).
+  Reusable-call jobs cannot carry `env:`, so callers whose module closure
+  compiles vendored C that only builds under an older C standard pass input
+  `cgo-cflags` (default empty = toolchain default, lanes unchanged), applied
+  as `CGO_CFLAGS` on the lint vet/lint/fmt, test build/test, race, govulncheck
+  scan, gosec scan, and boundary steps. Motivating case: a BSD `bsearch.h`
+  vendored under `go-sitter-forest/perl` colliding with the C23 generic
+  `bsearch` on newer runners, fixed with `cgo-cflags: '-std=gnu17'`. Proofs:
+  `selftest/check-single.sh` (input + per-lane env shape) and
+  `selftest-cgo-caller.yml` (live: boundary asserts the value arrived).
+  `go-multi-module-ci.yml` is unchanged.
+
 - `go test -timeout` for `test` and `race` (single-module entrypoint). Go's
   own default is 10 minutes per test binary, and a race run on a slow runner
   can pass it. Inputs: `test-timeout` (default `9m`, under the 10-minute

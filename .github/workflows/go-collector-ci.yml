@@ -196,6 +196,18 @@ on:
         required: false
         default: ''
         type: string
+      cgo-cflags:
+        description: >-
+          Value for CGO_CFLAGS on every Go-compiling lane step (lint vet/lint/
+          fmt, test build/test, race, govulncheck scan, gosec scan, boundary
+          gate). Empty (default) leaves the toolchain default untouched and
+          every lane byte-for-byte unchanged. Set when the module closure
+          compiles vendored C that only builds under an older C standard
+          (for example '-std=gnu17' for a BSD bsearch.h that collides with
+          the C23 generic bsearch on newer runners).
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -215,12 +227,18 @@ jobs:
         run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${{ inputs.golangci-lint-version }}
         working-directory: ${{ inputs.working-directory }}
       - name: vet
+        env:
+          CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: go vet ./...
         working-directory: ${{ inputs.working-directory }}
       - name: lint (whole repo, no baseline)
+        env:
+          CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: golangci-lint run ./...
         working-directory: ${{ inputs.working-directory }}
       - name: format check (gofumpt)
+        env:
+          CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: golangci-lint fmt --diff ./...
         working-directory: ${{ inputs.working-directory }}
       - name: tidy check
@@ -302,11 +320,14 @@ jobs:
             docker exec ci-postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$pg_user" -d "$pg_db" -c "CREATE DATABASE \"$db\";"
           done
       - name: build
+        env:
+          CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: go build ./...
         working-directory: ${{ inputs.working-directory }}
       - name: test
         env:
           TEST_TIMEOUT: ${{ inputs.test-timeout }}
+          CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: go test ./... -count=1 -timeout "$TEST_TIMEOUT"
         working-directory: ${{ inputs.working-directory }}
 
@@ -399,6 +420,7 @@ jobs:
       - name: race + coverprofile
         env:
           RACE_TEST_TIMEOUT: ${{ inputs.race-test-timeout }}
+          CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: go test ./... -race -count=1 -covermode=atomic -coverprofile=coverage.out -timeout "$RACE_TEST_TIMEOUT"
         working-directory: ${{ inputs.working-directory }}
       - name: coverage totals
@@ -455,6 +477,8 @@ jobs:
         with:
           go-version-file: ${{ inputs.go-version-file }}
       - name: boundary gate (caller hook)
+        env:
+          CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: ${{ inputs.boundary-command }}
         working-directory: ${{ inputs.working-directory }}
 
@@ -470,6 +494,8 @@ jobs:
       - name: Install govulncheck (org pin, never latest)
         run: go install golang.org/x/vuln/cmd/govulncheck@${{ inputs.govulncheck-version }}
       - name: govulncheck (package mode is Go 1.26 SSA-safe)
+        env:
+          CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: govulncheck -scan package ./...
         working-directory: ${{ inputs.working-directory }}
 
@@ -491,6 +517,8 @@ jobs:
         # (scheduled runs and pull requests alike), via gosec-fail-on-findings;
         # with it false (the default) findings stay advisory. No
         # Security-tab upload: fork PRs run on a read-only token.
+        env:
+          CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: gosec -fmt sarif -out "$GITHUB_WORKSPACE/gosec.sarif" ./... > "$GITHUB_WORKSPACE/gosec.log" 2>&1 || true
         working-directory: ${{ inputs.working-directory }}
       - name: finding count to summary

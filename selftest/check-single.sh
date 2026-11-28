@@ -136,5 +136,24 @@ else
 	fail=$((fail + 1))
 fi
 
+# cgo-cflags input: additive string input, empty default = toolchain default.
+check "cgo-cflags input" "^      cgo-cflags:"
+check_in_job "lint vet receives cgo-cflags" "lint" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
+check_in_job "test build receives cgo-cflags" "test" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
+check_in_job "race receives cgo-cflags" "race" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
+check_in_job "govulncheck receives cgo-cflags" "govulncheck" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
+check_in_job "gosec receives cgo-cflags" "gosec" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
+check_in_job "boundary receives cgo-cflags" "boundary" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
+# Inputs reach the shell only through env: (no interpolation into script text).
+stray=$(grep -E 'inputs\.cgo-cflags' "$wf" | grep -Ev "CGO_CFLAGS: " || true)
+if [ -z "$stray" ]; then
+	echo "PASS: cgo-cflags input only referenced via env:"
+	pass=$((pass + 1))
+else
+	echo "FAIL: cgo-cflags input interpolated elsewhere:"
+	echo "$stray"
+	fail=$((fail + 1))
+fi
+
 echo "single shape proof: $pass PASS, $fail FAIL"
 test "$fail" -eq 0
