@@ -85,12 +85,14 @@ for lane in test race; do
 	done
 	[ -s "$work/$lane-validate.sh" ] && [ -s "$work/$lane-go.sh" ] || continue
 
-	# The step's env: maps the variable to the matching input and nothing else.
+	# The step's env: maps the variable to the matching input, plus only the
+	# shared CGO_CFLAGS outsourcing (cgo-cflags input) and nothing else.
 	# The scripts above are fed the variable directly, so without this check a
 	# swapped input or a constant in env: would pass every replay.
 	for step in "$vstep" "$gostep"; do
 		got_env="$(env_of "$job" "$step")"
-		if [ "$got_env" = "          $var: \${{ inputs.$input }}" ]; then
+		filtered_env="$(printf '%s\n' "$got_env" | grep -v '^          CGO_CFLAGS: ${{ inputs.cgo-cflags }}$' || true)"
+		if [ "$filtered_env" = "          $var: \${{ inputs.$input }}" ]; then
 			ok "$job job step [$step] maps $var from inputs.$input"
 		else
 			bad "$job job step [$step] maps $var from inputs.$input (env was: ${got_env:-none})"
