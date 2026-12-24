@@ -59,7 +59,7 @@ expect_contains() {
 
 expect_line() {
   # $1=case-output $2=expected-line $3=label (fixed-string match)
-  if printf '%s\n' "$1" | grep -Fxq -- "$2"; then
+  if grep -Fxq -- "$2" <<< "$1"; then
     pass "$3"
   else
     fail "$3 (got: $(printf '%s\n' "$1" | grep -F -- "${2%%=*}=" || true))"
@@ -216,7 +216,7 @@ fi
 for lane in "lint:lint" "test:test" "race:race" "vuln:govulncheck" "sec:gosec"; do
   out="${lane%%:*}"; job="${lane##*:}"
   block="$(awk -v job="^  $job:" '$0 ~ job{injob=1; next} injob && /^  (changes|lint|test|race|generate-check|shell|govulncheck|gosec|consumer-compat|actionlint|ci-complete):/{exit} injob' "$WF")"
-  if printf '%s\n' "$block" | grep -q "fromJSON(needs.changes.outputs.$out)"; then
+  if grep -q "fromJSON(needs.changes.outputs.$out)" <<< "$block"; then
     pass "$job matrix expands from changes.$out"
   else
     fail "$job matrix misses changes.$out lookup"
@@ -236,7 +236,7 @@ fi
 for lane in "lint:lint" "test:test" "race:race" "vuln:govulncheck" "sec:gosec"; do
   out="${lane%%:*}"; job="${lane##*:}"
   block="$(awk -v job="^  $job:" '$0 ~ job{injob=1; next} injob && /^  (changes|lint|test|race|generate-check|shell|govulncheck|gosec|consumer-compat|actionlint|ci-complete):/{exit} injob' "$WF")"
-  if printf '%s\n' "$block" | grep -q "if: needs.changes.outputs.$out != '\[\]'"; then
+  if grep -q "if: needs.changes.outputs.$out != '\[\]'" <<< "$block"; then
     pass "$job skips by condition on empty changes.$out"
   else
     fail "$job lacks a job-level if on changes.$out (empty matrix reads as failure)"
@@ -273,10 +273,10 @@ if refs="$(grep -rho 'uses: [^ ]*' "$REPO_ROOT"/.github/workflows/*.yml | sed 's
       if [ "${#sha}" -ne 40 ]; then
         fail "action pin is not 40-hex: $ref"
         pin_fail=1
-      elif printf '%s' "$sha" | grep -q '[^0-9a-f]'; then
+      elif grep -q '[^0-9a-f]' < <(printf '%s' "$sha"); then
         fail "action pin has non-hex chars: $ref"
         pin_fail=1
-      elif printf '%s\n' "$VERIFIED_PINS" | grep -Fxq -- "$sha"; then
+      elif grep -Fxq -- "$sha" <<< "$VERIFIED_PINS"; then
         :
       else
         fail "action pin not in the recorded verified set: $ref"

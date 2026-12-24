@@ -204,12 +204,12 @@ done
 
 # Header comment names both inputs.
 for i in test-timeout race-test-timeout; do
-	if sed -n '1,/^name:/p' "$wf" | grep -qE "^# .*(^|[^a-z-])$i([^a-z-]|$)"; then ok "header comment names $i"; else bad "header comment names $i"; fi
+	if grep -qE "^# .*(^|[^a-z-])$i([^a-z-]|$)" < <(sed -n '1,/^name:/p' "$wf"); then ok "header comment names $i"; else bad "header comment names $i"; fi
 done
 
 # Header comment states the race job limit and the 21m bound.
 for phrase in 'race lane.s is 25m' 'above 21m' 'job_limit_min'; do
-	if sed -n '1,/^name:/p' "$wf" | grep -qE "^# .*$phrase"; then ok "header comment says [$phrase]"; else bad "header comment says [$phrase]"; fi
+	if grep -qE "^# .*$phrase" < <(sed -n '1,/^name:/p' "$wf"); then ok "header comment says [$phrase]"; else bad "header comment says [$phrase]"; fi
 done
 
 echo "timeout inputs proof: $pass PASS, $fail FAIL"
