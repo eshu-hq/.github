@@ -121,3 +121,24 @@ jobs:
     with:
       race-test-timeout: 20m
 ```
+
+## Community-health defaults
+
+GitHub serves the files below as organization-wide defaults for every
+`eshu-hq` repository that does not carry its own copy:
+
+- [`SECURITY.md`](SECURITY.md) — report vulnerabilities privately through
+  GitHub Private Vulnerability Reporting; never open a public issue.
+- [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — Contributor Covenant v2.1.
+- [`SUPPORT.md`](SUPPORT.md) — where to find docs, file issues, and report
+  security problems.
+- [`PULL_REQUEST_TEMPLATE.md`](PULL_REQUEST_TEMPLATE.md) — default pull
+  request body shape.
+- [`.github/ISSUE_TEMPLATE/bug_report.yml`](.github/ISSUE_TEMPLATE/bug_report.yml) and
+  [`.github/ISSUE_TEMPLATE/feature_request.yml`](.github/ISSUE_TEMPLATE/feature_request.yml)
+  — default issue forms.
+
+A repository overrides any default by carrying its own file with the same
+name. Note that a repository with any file under `.github/ISSUE_TEMPLATE/`
+does not inherit these issue forms, so such repositories carry their own
+standard forms alongside their specialized ones.
