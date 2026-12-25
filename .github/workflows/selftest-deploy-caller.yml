@@ -1,0 +1,63 @@
+# Live execution proof for deploy-ci: calls the reusable in this repo by local
+# path with all lanes skipped (docs-only PR path), proving read-only caller
+# validation, skip-aware ci-complete, and workflow_call per-lane outputs.
+name: selftest-deploy-caller
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selftest-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/deploy-ci.yml
+    with:
+      run-lint: false
+      run-charts: false
+      run-compose: false
+      run-manifests: false
+      run-go: false
+      run-role-grants-live: false
+
+  verify-outputs:
+    needs: [deploy]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      LINT_RESULT: ${{ needs.deploy.outputs.lint-result }}
+      CHARTS_RESULT: ${{ needs.deploy.outputs.charts-result }}
+      COMPOSE_RESULT: ${{ needs.deploy.outputs.compose-result }}
+      MANIFESTS_RESULT: ${{ needs.deploy.outputs.manifests-result }}
+      GO_RESULT: ${{ needs.deploy.outputs.go-result }}
+      ROLE_GRANTS_LIVE_RESULT: ${{ needs.deploy.outputs.role-grants-live-result }}
+      CI_COMPLETE_RESULT: ${{ needs.deploy.outputs.ci-complete-result }}
+    steps:
+      - name: assert skip-all deploy outputs
+        run: |
+          for pair in \
+            "lint-result:$LINT_RESULT:skipped" \
+            "charts-result:$CHARTS_RESULT:skipped" \
+            "compose-result:$COMPOSE_RESULT:skipped" \
+            "manifests-result:$MANIFESTS_RESULT:skipped" \
+            "go-result:$GO_RESULT:skipped" \
+            "role-grants-live-result:$ROLE_GRANTS_LIVE_RESULT:skipped" \
+            "ci-complete-result:$CI_COMPLETE_RESULT:success"; do
+            name="${pair%%:*}"
+            rest="${pair#*:}"
+            val="${rest%%:*}"
+            want="${rest#*:}"
+            echo "$name=$val (want $want)"
+            if [ "$val" != "$want" ]; then
+              echo "FAIL: expected $name=$want, got '$val'"
+              exit 1
+            fi
+          done

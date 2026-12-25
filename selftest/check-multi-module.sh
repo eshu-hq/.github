@@ -255,7 +255,11 @@ ea165f8d65b6e75b540449e92b4886f43607fa02
 9b3254085494b55a0f7c4c2b3d2d52cc712ce370
 00b27aa7cb85167568cb48a3838b75f4265f2bca
 22fd014b7bfcd88c892bfccea1784cade496cdef
-00cae500b08a931fb5698e11e79bfbd38e612a38'
+00cae500b08a931fb5698e11e79bfbd38e612a38
+85fbd84f16fa50e45d9220231f4d97196476e3bf
+ece7cb06caefa5fff74198d8649806c4678c61a1
+dda3372f752e03dde6b3237bc9431cdc2f7a02a2
+d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
 pin_fail=0
 if refs="$(grep -rho 'uses: [^ ]*' "$REPO_ROOT"/.github/workflows/*.yml | sed 's/^uses: //')"; then
   if [ -z "$refs" ]; then

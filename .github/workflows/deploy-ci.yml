@@ -1,0 +1,387 @@
+# Reusable deploy CI — lane bodies for eshu-deploy (eshu-hq/eshu-deploy#3).
+# Caller: .github/workflows/ci.yml in eshu-deploy (thin wrapper with
+# paths-filter `changes` job and optional scheduled findings job; lane bodies
+# live here pinned by peeled commit SHA).
+# Stable job names: lint, charts, compose, manifests, go, role-grants-live,
+# ci-complete. Only ci-complete is ever required.
+# Caller-observable outputs: workflow_call.outputs exposes every lane's result
+# (lint-result, charts-result, compose-result, manifests-result, go-result,
+# role-grants-live-result, ci-complete-result) via an always-succeeding
+# lane-results job so scheduled caller jobs know which lane failed even when
+# ci-complete fails.
+# Fork safety: read-only permissions (contents: read on lane jobs, empty on
+# aggregation jobs), no secrets, every action pinned by 40-hex SHA, and every
+# job sets an explicit timeout.
+name: deploy-ci (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      run-lint:
+        description: Run the lint lane (yamllint, actionlint, shellcheck, JSON syntax).
+        required: false
+        default: true
+        type: boolean
+      run-charts:
+        description: Run the charts lane (helm lint, template renders, chart version bump gate).
+        required: false
+        default: true
+        type: boolean
+      run-compose:
+        description: Run the compose lane (docker compose config across documented stacks and overlays).
+        required: false
+        default: true
+        type: boolean
+      run-manifests:
+        description: Run the manifests lane (kustomize, helm template, kubeconform -strict).
+        required: false
+        default: true
+        type: boolean
+      run-go:
+        description: Run the go lane (gofumpt, golangci-lint, 500-line cap, vet, tidy, govulncheck, race tests).
+        required: false
+        default: true
+        type: boolean
+      run-role-grants-live:
+        description: Run the live PostgreSQL 18 role-grants lane (requires schema-ref).
+        required: false
+        default: false
+        type: boolean
+      versions-file:
+        description: Repo-root-relative shell file exporting YAMLLINT_VERSION, SHELLCHECK_VERSION, and SHELLCHECK_SHA256; empty uses the input defaults.
+        required: false
+        default: 'scripts/ci/versions.sh'
+        type: string
+      python-version:
+        description: Python version for setup-python in the lint lane.
+        required: false
+        default: '3.13'
+        type: string
+      yamllint-version:
+        description: Fallback yamllint version when versions-file is empty or does not set YAMLLINT_VERSION.
+        required: false
+        default: '1.37.1'
+        type: string
+      shellcheck-version:
+        description: Fallback shellcheck version when versions-file is empty or does not set SHELLCHECK_VERSION.
+        required: false
+        default: '0.11.0'
+        type: string
+      shellcheck-sha256:
+        description: Fallback sha256 of the shellcheck tarball when versions-file is empty or does not set SHELLCHECK_SHA256.
+        required: false
+        default: '8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198'
+        type: string
+      helm-version:
+        description: Pinned Helm version for charts, manifests, go, and role-grants-live lanes.
+        required: false
+        default: 'v4.2.3'
+        type: string
+      postgres-image:
+        description: PostgreSQL service image for the role-grants-live lane.
+        required: false
+        default: 'postgres:18-alpine'
+        type: string
+      schema-repository:
+        description: Repository providing the schema bootstrap source for role-grants-live (owner/name).
+        required: false
+        default: 'eshu-hq/eshu'
+        type: string
+      schema-ref:
+        description: Pinned commit SHA of schema-repository; required when run-role-grants-live is true.
+        required: false
+        default: ''
+        type: string
+      schema-go-module:
+        description: Go module directory inside schema-repository that builds the bootstrap binary.
+        required: false
+        default: 'go/coreserve'
+        type: string
+      schema-bootstrap-package:
+        description: Go package path inside schema-go-module built as the disposable bootstrap binary.
+        required: false
+        default: './internal/corebootstrap'
+        type: string
+      lint-command:
+        description: Command executed by the lint lane.
+        required: false
+        default: 'bash scripts/ci/lint.sh'
+        type: string
+      charts-command:
+        description: Command executed by the charts lane.
+        required: false
+        default: 'bash scripts/ci/charts.sh'
+        type: string
+      compose-command:
+        description: Command executed by the compose lane.
+        required: false
+        default: 'bash scripts/ci/compose.sh'
+        type: string
+      manifests-command:
+        description: Command executed by the manifests lane.
+        required: false
+        default: 'bash scripts/ci/manifests.sh'
+        type: string
+      go-command:
+        description: Command executed by the go lane.
+        required: false
+        default: 'bash scripts/ci/go.sh'
+        type: string
+      role-grants-live-command:
+        description: Command executed by the role-grants-live lane.
+        required: false
+        default: 'bash scripts/ci/role-grants-live.sh'
+        type: string
+    outputs:
+      lint-result:
+        description: Outcome of the lint lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.lint-result }}
+      charts-result:
+        description: Outcome of the charts lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.charts-result }}
+      compose-result:
+        description: Outcome of the compose lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.compose-result }}
+      manifests-result:
+        description: Outcome of the manifests lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.manifests-result }}
+      go-result:
+        description: Outcome of the go lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.go-result }}
+      role-grants-live-result:
+        description: Outcome of the role-grants-live lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.role-grants-live-result }}
+      ci-complete-result:
+        description: Outcome of ci-complete (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.ci-complete-result }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    if: inputs.run-lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ inputs.python-version }}
+      - name: install yamllint (pinned) and shellcheck (pinned)
+        env:
+          VERSIONS_FILE: ${{ inputs.versions-file }}
+          DEFAULT_YAMLLINT_VERSION: ${{ inputs.yamllint-version }}
+          DEFAULT_SHELLCHECK_VERSION: ${{ inputs.shellcheck-version }}
+          DEFAULT_SHELLCHECK_SHA256: ${{ inputs.shellcheck-sha256 }}
+        run: |
+          if [ -n "${VERSIONS_FILE}" ]; then
+            if [ ! -f "${VERSIONS_FILE}" ]; then
+              printf '::error::versions-file not found: %s\n' "${VERSIONS_FILE}"
+              exit 1
+            fi
+            # shellcheck disable=SC1090
+            # SC1090: VERSIONS_FILE resolves at lane runtime from the caller repo root.
+            . "${VERSIONS_FILE}"
+          fi
+          yamllint_ver="${YAMLLINT_VERSION:-${DEFAULT_YAMLLINT_VERSION}}"
+          shellcheck_ver="${SHELLCHECK_VERSION:-${DEFAULT_SHELLCHECK_VERSION}}"
+          shellcheck_sha="${SHELLCHECK_SHA256:-${DEFAULT_SHELLCHECK_SHA256}}"
+          pip install "yamllint==${yamllint_ver}"
+          curl -sSL -o /tmp/shellcheck.tar.xz \
+            "https://github.com/koalaman/shellcheck/releases/download/v${shellcheck_ver}/shellcheck-v${shellcheck_ver}.linux.x86_64.tar.xz"
+          printf '%s  /tmp/shellcheck.tar.xz\n' "${shellcheck_sha}" | sha256sum -c -
+          sudo tar -xf /tmp/shellcheck.tar.xz -C /usr/local/bin --strip-components=1 "shellcheck-v${shellcheck_ver}/shellcheck"
+      - name: lint
+        run: ${{ inputs.lint-command }}
+
+  charts:
+    if: inputs.run-charts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
+        with:
+          version: ${{ inputs.helm-version }}
+      - name: charts
+        run: ${{ inputs.charts-command }}
+
+  compose:
+    if: inputs.run-compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: compose
+        run: ${{ inputs.compose-command }}
+
+  manifests:
+    if: inputs.run-manifests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
+        with:
+          version: ${{ inputs.helm-version }}
+      - name: manifests
+        run: ${{ inputs.manifests-command }}
+
+  go:
+    if: inputs.run-go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Provision helm pinned (same pin as charts/manifests) so helm-backed
+      # Go contract tests never go green by skipping.
+      - uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
+        with:
+          version: ${{ inputs.helm-version }}
+      - name: go
+        run: ${{ inputs.go-command }}
+
+  role-grants-live:
+    if: inputs.run-role-grants-live
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: ${{ inputs.postgres-image }}
+        env:
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: eshu-ci-role-grants
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U eshu -d postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - name: validate schema-ref pin
+        env:
+          SCHEMA_REF: ${{ inputs.schema-ref }}
+        run: |
+          if ! [[ $SCHEMA_REF =~ ^[0-9a-f]{40}$ ]]; then
+            printf '::error::schema-ref must be a pinned 40-hex commit SHA when run-role-grants-live is true; got: %q\n' "$SCHEMA_REF"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: checkout eshu schema source (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.schema-repository }}
+          ref: ${{ inputs.schema-ref }}
+          path: .eshu-schema
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .eshu-schema/${{ inputs.schema-go-module }}/go.mod
+          cache-dependency-path: .eshu-schema/${{ inputs.schema-go-module }}/go.sum
+      - uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
+        with:
+          version: ${{ inputs.helm-version }}
+      - name: build eshu corebootstrap binary
+        env:
+          SCHEMA_GO_MODULE: ${{ inputs.schema-go-module }}
+          SCHEMA_BOOTSTRAP_PACKAGE: ${{ inputs.schema-bootstrap-package }}
+        run: |
+          (
+            cd ".eshu-schema/${SCHEMA_GO_MODULE}"
+            CGO_ENABLED=1 GOWORK=off GOFLAGS=-mod=readonly go build -o "${RUNNER_TEMP}/eshu-corebootstrap" "${SCHEMA_BOOTSTRAP_PACKAGE}"
+          )
+      - name: ensure psql client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
+      - name: role-grants-live
+        env:
+          ESHU_ROLE_GRANTS_LIVE_DSN: postgres://eshu:eshu-ci-role-grants@127.0.0.1:5432/postgres?sslmode=disable
+          ESHU_SCHEMA_BOOTSTRAP_CMD: 'ESHU_POSTGRES_DSN="$1" "${RUNNER_TEMP}/eshu-corebootstrap" -disposable'
+        run: ${{ inputs.role-grants-live-command }}
+
+  ci-complete:
+    needs: [lint, charts, compose, manifests, go, role-grants-live]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: aggregate (pass when needed lanes passed or legitimately skipped)
+        run: |
+          python3 - <<'EOF'
+          import json, os
+          # NEEDS_JSON is toJSON(needs): {job: {"result": ..., "outputs": ...}}.
+          # NOTE: comparing whole job OBJECTS to "failure" never matches
+          # (false-green); expanding needs.*.result gives a bare ARRAY that
+          # kills green runs on AttributeError. Compare v["result"] instead.
+          # Never change this shape without a seeded red proof.
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          bad = {k: v.get("result") for k, v in needs.items()
+                 if isinstance(v, dict) and v.get("result") in ("failure", "cancelled")}
+          if bad:
+              print("FAIL:", bad)
+              raise SystemExit(1)
+          print("ci-complete: pass (skips allowed)")
+          EOF
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+
+  lane-results:
+    # Always exits 0 so workflow_call outputs stay populated for caller jobs
+    # (for example scheduled findings filing) even when a lane and
+    # ci-complete fail. Depends on ci-complete so it never delays the required
+    # ci-complete status check.
+    needs: [lint, charts, compose, manifests, go, role-grants-live, ci-complete]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      lint-result: ${{ steps.results.outputs.lint-result }}
+      charts-result: ${{ steps.results.outputs.charts-result }}
+      compose-result: ${{ steps.results.outputs.compose-result }}
+      manifests-result: ${{ steps.results.outputs.manifests-result }}
+      go-result: ${{ steps.results.outputs.go-result }}
+      role-grants-live-result: ${{ steps.results.outputs.role-grants-live-result }}
+      ci-complete-result: ${{ steps.results.outputs.ci-complete-result }}
+    steps:
+      - name: publish per-lane results
+        id: results
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'LANE_RESULTS_EOF'
+          import json, os
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          lanes = (
+              "lint", "charts", "compose", "manifests", "go",
+              "role-grants-live", "ci-complete",
+          )
+          out_path = os.environ["GITHUB_OUTPUT"]
+          with open(out_path, "a", encoding="utf-8") as fh:
+              for lane in lanes:
+                  entry = needs.get(lane)
+                  result = entry.get("result", "") if isinstance(entry, dict) else ""
+                  line = f"{lane}-result={result}"
+                  fh.write(line + "\n")
+                  print(line)
+          LANE_RESULTS_EOF

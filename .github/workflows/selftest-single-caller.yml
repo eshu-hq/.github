@@ -1,5 +1,6 @@
-# Live execution proof for go-collector-ci v2: calls the reusable in this
-# repo by local path, gating the selftest fixture module on every PR/push.
+# Live execution proof for go-collector-ci v3: calls the reusable in this
+# repo by local path, gating the selftest fixture module on every PR/push,
+# and asserts that workflow_call per-lane result outputs reach the caller.
 # contents:read alone must suffice (fork-safety: no secrets, no extra perms).
 name: selftest-single-caller
 
@@ -37,3 +38,43 @@ jobs:
       run-gosec: true
       gosec-fail-on-findings: false
       run-actionlint: true
+
+  verify-outputs:
+    needs: [single]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      LINT_RESULT: ${{ needs.single.outputs.lint-result }}
+      TEST_RESULT: ${{ needs.single.outputs.test-result }}
+      RACE_RESULT: ${{ needs.single.outputs.race-result }}
+      SHELL_RESULT: ${{ needs.single.outputs.shell-result }}
+      IMAGE_RESULT: ${{ needs.single.outputs.image-result }}
+      BOUNDARY_RESULT: ${{ needs.single.outputs.boundary-result }}
+      GOVULNCHECK_RESULT: ${{ needs.single.outputs.govulncheck-result }}
+      GOSEC_RESULT: ${{ needs.single.outputs.gosec-result }}
+      ACTIONLINT_RESULT: ${{ needs.single.outputs.actionlint-result }}
+      CI_COMPLETE_RESULT: ${{ needs.single.outputs.ci-complete-result }}
+    steps:
+      - name: assert caller-observable per-lane outputs
+        run: |
+          for pair in \
+            "lint-result:$LINT_RESULT" \
+            "test-result:$TEST_RESULT" \
+            "race-result:$RACE_RESULT" \
+            "shell-result:$SHELL_RESULT" \
+            "image-result:$IMAGE_RESULT" \
+            "boundary-result:$BOUNDARY_RESULT" \
+            "govulncheck-result:$GOVULNCHECK_RESULT" \
+            "gosec-result:$GOSEC_RESULT" \
+            "actionlint-result:$ACTIONLINT_RESULT" \
+            "ci-complete-result:$CI_COMPLETE_RESULT"; do
+            name="${pair%%:*}"
+            val="${pair#*:}"
+            echo "$name=$val"
+            if [ "$val" != "success" ]; then
+              echo "FAIL: expected $name=success, got '$val'"
+              exit 1
+            fi
+          done
