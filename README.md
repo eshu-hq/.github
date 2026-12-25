@@ -17,13 +17,86 @@ Caller (each collector `ci.yml`): paths-filter `changes` job, then
 ```yaml
 jobs:
   go-ci:
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@<peeled-SHA> # v2
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@<peeled-SHA> # v3
     with:
       coverage-floor: 90.5
       go-version-file: go.mod
       run-image: true
       image-tag: my-collector:ci
 ```
+
+v3 parity hooks over v2 (`eshu-hq/.github#10`; all 10 stable job/context
+names unchanged):
+
+- **Caller-observable per-lane results (`workflow_call.outputs`)**:
+  `go-collector-ci.yml` exports `lint-result`, `test-result`, `race-result`,
+  `shell-result`, `image-result`, `boundary-result`, `govulncheck-result`,
+  `gosec-result`, `actionlint-result`, and `ci-complete-result` via an
+  always-succeeding `lane-results` job (depends on `ci-complete` so it never
+  delays the required `ci-complete` check). Because `lane-results` exits 0
+  even when a scan lane and `ci-complete` fail, a caller's scheduled job can
+  file or update per-scan findings issues with no inline scan bodies:
+
+```yaml
+jobs:
+  go-ci:
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@<peeled-SHA> # v3
+    permissions:
+      contents: read
+      security-events: write # only needed when upload-sarif is true
+    with:
+      upload-sarif: true
+      gosec-fail-on-findings: ${{ github.event_name == 'schedule' }}
+
+  scheduled-findings:
+    needs: [go-ci]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GOVULNCHECK_RESULT: ${{ needs.go-ci.outputs.govulncheck-result }}
+      GOSEC_RESULT: ${{ needs.go-ci.outputs.gosec-result }}
+    steps:
+      - name: file or update per-scan findings issues
+        run: |
+          for scan in govulncheck gosec; do
+            val=$([ "$scan" = govulncheck ] && printf '%s' "$GOVULNCHECK_RESULT" || printf '%s' "$GOSEC_RESULT")
+            [ "$val" = failure ] || continue
+            title="[security] scheduled ${scan} findings"
+            body="Scheduled ${scan} lane failed on ${{ github.sha }} (run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+            open=$(gh issue list --search "$title in:title" --state open --json number --jq '.[0].number')
+            if [ -n "$open" ] && [ "$open" != "null" ]; then
+              gh issue comment "$open" --body "$body"
+            else
+              gh issue create --title "$title" --label security --body "$body"
+            fi
+          done
+```
+
+- **Opt-in Security-tab SARIF upload (`upload-sarif`)**: boolean input,
+  default `false`. When `true`, `gosec` uploads `gosec.sarif` via
+  SHA-pinned `github/codeql-action/upload-sarif` (category
+  `gosec-<module>`) after verifying the SARIF is non-empty and before
+  `gosec-fail-on-findings` can fail the lane. Fork-safe: the step is gated
+  on `inputs.upload-sarif && github.event_name != 'pull_request'`, and
+  `gosec` omits job-level `permissions:` while every other lane pins
+  `contents: read` (or `{}`), so read-only callers that keep `upload-sarif`
+  at `false` pass workflow validation without granting `security-events:
+  write`.
+- **Minor v1/in-repo deltas (`git diff --check`, coverage summary)**:
+  - `git diff --check`: `lint` already enforces `golangci-lint fmt --diff`
+    and `go mod tidy -diff` for Go code; repos that also want whitespace
+    and conflict-marker checks across non-Go files can include
+    `git diff --check` in `boundary-command` (or a caller job) without
+    re-inlining Go lanes.
+  - Coverage summary: `race` appends `go tool cover -func=coverage.out |
+    tail -n 30` to `$GITHUB_STEP_SUMMARY` and uploads `coverage-<module>`
+    (`coverage.out`, 14-day retention) so callers needing a per-package
+    breakdown can derive it from the uploaded profile without duplicating
+    the race run.
 
 v2 inputs over v1: `go-version-file` (replaces the `go-version`
 default); `run-govulncheck`, `run-gosec`, `run-actionlint`,
@@ -98,28 +171,65 @@ jobs:
   `selftest-cgo-caller.yml` (live: boundary asserts the value arrived).
   `go-multi-module-ci.yml` is unchanged.
 
-- `go test -timeout` for `test` and `race` (single-module entrypoint). Go's
-  own default is 10 minutes per test binary, and a race run on a slow runner
-  can pass it. Inputs: `test-timeout` (default `9m`, under the 10-minute
-  `test` job limit) and `race-test-timeout` (default `13m`). The `race` job
-  limit is 25 minutes. Checkout, setup-go, the optional Postgres bootstrap,
-  the race compile and the coverage upload run outside `-timeout`, so the
-  race validate step rejects a `race-test-timeout` above `21m`, which keeps 4
-  minutes of room under the job limit. `job_limit_min` in that step must
-  equal the job's `timeout-minutes`; `selftest/check-timeouts.sh` fails when
-  they differ. Format: a whole number plus `s`, `m` or `h`; the validate step
-  (the second step of the lane, after checkout and before setup-go) fails on
-  anything else. A hang usually ends in Go's goroutine dump instead of an
-  opaque job cancel. Usually, not always: on a cold cache the setup and
-  compile time can eat the room and the job cancel can fire first. Callers
-  that set nothing get the defaults. Proof: `selftest/check-timeouts.sh`.
-  `go-multi-module-ci.yml` is unchanged: its `go test` and `go test -race`
-  still run with Go's default 10-minute limit (follow-up:
-  eshu-hq/.github#16).
+- `go test -timeout` for `test` and `race` (single-module and multi-module
+  entrypoints). Go's own default is 10 minutes per test binary, and a race
+  run on a slow runner can pass it. Inputs on both `go-collector-ci.yml` and
+  `go-multi-module-ci.yml`: `test-timeout` (default `9m`) and
+  `race-test-timeout` (default `13m`).
+  - `go-collector-ci.yml`: `test` job limit is 10m; `race` job limit is 25m,
+    and the validate step rejects `race-test-timeout` above `21m` (4m room).
+  - `go-multi-module-ci.yml`: `test` job limit is 15m; `race` job limit is
+    20m, and the validate step rejects `race-test-timeout` above `16m` (4m
+    room).
+  Checkout, setup-go, any optional Postgres bootstrap, the race compile, and
+  the coverage upload run outside `-timeout`, so keeping 4 minutes of room
+  lets a hang usually end in Go's goroutine dump instead of an opaque job
+  cancel (on a cold cache the setup and compile time can still eat the room
+  and fire the job cancel first). In each workflow, `job_limit_min` in the
+  race validate step must equal the race job's `timeout-minutes`;
+  `selftest/check-timeouts.sh` fails when they differ. Format: a whole number
+  plus `s`, `m` or `h`; the validate step (second step of the lane, after
+  checkout and before setup-go) fails on anything else. Callers that set
+  nothing get the defaults. Proof: `selftest/check-timeouts.sh`.
 
 ```yaml
     with:
-      race-test-timeout: 20m
+      race-test-timeout: 20m # single-module (max 21m); multi-module max is 16m
+```
+
+- Deploy-lane reusable workflow: `.github/workflows/deploy-ci.yml`
+  (`workflow_call`, unblocking `eshu-hq/eshu-deploy#3`). Owns the deploy
+  lane bodies behind stable job names (`lint`, `charts`, `compose`,
+  `manifests`, `go`, `role-grants-live`, `ci-complete`) plus per-lane
+  `workflow_call.outputs` (`lint-result`, `charts-result`, `compose-result`,
+  `manifests-result`, `go-result`, `role-grants-live-result`,
+  `ci-complete-result`) via an always-succeeding `lane-results` job.
+  Callers keep their path-filter `changes` job and any `issues: write`
+  scheduled-findings job in-repo while calling `deploy-ci.yml` pinned by
+  peeled commit SHA. Inputs: boolean lane gates (`run-lint`, `run-charts`,
+  `run-compose`, `run-manifests`, `run-go`, `run-role-grants-live`), tool
+  and source pins (`versions-file`, `python-version`, `yamllint-version`,
+  `shellcheck-version`, `shellcheck-sha256`, `helm-version`,
+  `postgres-image`, `schema-repository`, `schema-ref`, `schema-go-module`,
+  `schema-bootstrap-package`), and per-lane `*-command` hooks (defaulting to
+  `bash scripts/ci/<lane>.sh`). Proofs: `selftest/check-deploy.sh`,
+  `selftest-deploy-caller.yml` (live skip-all + outputs proof), and the
+  `actionlint` job in `selftest.yml`.
+
+```yaml
+jobs:
+  deploy-ci:
+    needs: [changes]
+    uses: eshu-hq/.github/.github/workflows/deploy-ci.yml@<peeled-SHA>
+    with:
+      run-lint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.misc == 'true' }}
+      run-charts: ${{ github.event_name != 'pull_request' || needs.changes.outputs.charts == 'true' }}
+      run-compose: ${{ github.event_name != 'pull_request' || needs.changes.outputs.compose == 'true' }}
+      run-manifests: ${{ github.event_name != 'pull_request' || needs.changes.outputs.manifests == 'true' }}
+      run-go: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' }}
+      run-role-grants-live: ${{ github.event_name != 'pull_request' || needs.changes.outputs.charts == 'true' }}
+      helm-version: v4.2.3
+      schema-ref: 495ec0002259b803b345587b56195fd5782e33f3
 ```
 
 ## Community-health defaults

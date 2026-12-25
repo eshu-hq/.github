@@ -1,6 +1,7 @@
 #!/bin/sh
-# Shape proof for go-collector-ci v2: every v2 contract point asserted by
-# grep, so a regression turns this script (and the selftest lane) red.
+# Shape proof for go-collector-ci v3: every v2/v3 contract point asserted by
+# grep and embedded-script replay, so a regression turns this script (and the
+# selftest lane) red.
 # Run: bash selftest/check-single.sh (from the repo root).
 set -eu
 wf=".github/workflows/go-collector-ci.yml"
@@ -51,6 +52,7 @@ check "image-tag input" "^      image-tag:"
 check "image-context input" "^      image-context:"
 check "image-command input" "^      image-command:"
 check "gosec-fail-on-findings input" "^      gosec-fail-on-findings:"
+check "upload-sarif input" "^      upload-sarif:"
 check "go-version-file input" "^      go-version-file:"
 check_absent "go-version input removed" "^      go-version:"
 check "golangci-lint-version input" "^      golangci-lint-version:"
@@ -66,11 +68,55 @@ check_absent "no @latest installs" "@latest"
 check "govulncheck pinned install" 'go install golang.org/x/vuln/cmd/govulncheck@\$\{\{ inputs.govulncheck-version \}\}'
 check "govulncheck package scan" 'govulncheck -scan package \./\.\.\.'
 
-# gosec: pinned install, never blocking, artifact upload, no Security-tab upload.
+# gosec: pinned install, never blocking, artifact upload, opt-in fork-safe SARIF upload.
 check "gosec pinned install" 'go install github.com/securego/gosec/v2/cmd/gosec@\$\{\{ inputs.gosec-version \}\}'
 check "gosec never blocks the lane" '\|\| true'
 check "gosec artifact upload" 'name: gosec-'
-check_absent "no codeql SARIF upload" 'codeql-action/upload-sarif'
+check_in_job "gosec opt-in codeql SARIF upload pinned by SHA" "gosec" 'github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf'
+check_in_job "gosec SARIF upload gated on upload-sarif and non-PR" "gosec" "if: inputs[.]upload-sarif && github[.]event_name != 'pull_request'"
+check_absent "no static security-events permission in workflow (preserves read-only callers)" '^[[:space:]]+security-events:'
+check_absent "no top-level permissions block (gosec inherits caller permissions)" '^permissions:'
+
+# upload-sarif defaults to boolean false.
+if awk '
+	$0 == "      upload-sarif:" { inin = 1; next }
+	inin && /^      [a-z]/ { exit }
+	inin && /default: / { d = $0; sub(/.*default: /, "", d) }
+	inin && /type: / { t = $0; sub(/.*type: /, "", t) }
+	END { exit !(d == "false" && t == "boolean") }' "$wf"; then
+	echo "PASS: upload-sarif is a boolean input defaulting to false"
+	pass=$((pass + 1))
+else
+	echo "FAIL: upload-sarif is a boolean input defaulting to false"
+	fail=$((fail + 1))
+fi
+
+# upload SARIF runs after finding count to summary and before fail on findings.
+sarif_order=$(awk '
+	$0 == "  gosec:" { injob = 1; next }
+	injob && /^  [a-z-]+:$/ { injob = 0 }
+	injob && /^      - / {
+		n++
+		if (index($0, "name: finding count to summary")) c = n
+		if (index($0, "name: upload SARIF to Security tab")) u = n
+		if (index($0, "name: fail on findings")) f = n
+	}
+	END { print (c > 0 && u > c && f > u) ? "ok" : "bad" }' "$wf")
+if [ "$sarif_order" = "ok" ]; then
+	echo "PASS: gosec upload SARIF runs after count check and before fail-on-findings"
+	pass=$((pass + 1))
+else
+	echo "FAIL: gosec upload SARIF step order is wrong ($sarif_order)"
+	fail=$((fail + 1))
+fi
+
+# Every non-gosec job pins least-privilege permissions.
+for job in lint test race shell image boundary govulncheck actionlint; do
+	check_in_job "$job job declares contents: read" "$job" '^      contents: read$'
+done
+for job in ci-complete lane-results; do
+	check_in_job "$job job declares empty permissions" "$job" '^    permissions: [{][}]$'
+done
 
 # boundary + actionlint lanes exist and gate.
 check "boundary job" '^  boundary:'
@@ -110,6 +156,37 @@ check_absent "old shellcheck pin gone" 'action-shellcheck@00b27aa7cb85167568cb48
 
 # ci-complete covers the new lanes.
 check "ci-complete needs boundary" 'boundary, govulncheck, gosec, actionlint'
+
+# v3 caller-observable per-lane outputs via always-succeeding lane-results job.
+check "workflow_call outputs block" '^    outputs:$'
+for out in lint-result test-result race-result shell-result image-result boundary-result govulncheck-result gosec-result actionlint-result ci-complete-result; do
+	check "workflow_call output $out" "^      $out:"
+	check "workflow_call output $out wired to lane-results" 'value: [$][{][{] jobs[.]lane-results[.]outputs[.]'"$out"' [}][}]'
+done
+check "lane-results job exists" '^  lane-results:$'
+check_in_job "lane-results always runs" "lane-results" '^    if: always[(][)]$'
+check_in_job "lane-results needs all lanes and ci-complete" "lane-results" 'boundary, govulncheck, gosec, actionlint, ci-complete'
+
+# Replay the real lane-results Python publisher against a RED payload where
+# govulncheck, gosec, and ci-complete failed and shell was skipped.
+lr_work="$(mktemp -d)"
+trap 'rm -rf "$lr_work"' EXIT
+sed -n "/<<'LANE_RESULTS_EOF'/,/^ *LANE_RESULTS_EOF\$/p" "$wf" | sed '1d;$d' | sed 's/^          //' > "$lr_work/pub.py"
+if [ -s "$lr_work/pub.py" ] && \
+	NEEDS_JSON='{"lint":{"result":"success"},"test":{"result":"success"},"race":{"result":"success"},"shell":{"result":"skipped"},"image":{"result":"skipped"},"boundary":{"result":"success"},"govulncheck":{"result":"failure"},"gosec":{"result":"failure"},"actionlint":{"result":"success"},"ci-complete":{"result":"failure"}}' \
+	GITHUB_OUTPUT="$lr_work/out.env" \
+	python3 "$lr_work/pub.py" >/dev/null && \
+	grep -Fxq "govulncheck-result=failure" "$lr_work/out.env" && \
+	grep -Fxq "gosec-result=failure" "$lr_work/out.env" && \
+	grep -Fxq "ci-complete-result=failure" "$lr_work/out.env" && \
+	grep -Fxq "shell-result=skipped" "$lr_work/out.env" && \
+	grep -Fxq "lint-result=success" "$lr_work/out.env"; then
+	echo "PASS: lane-results publisher exits 0 and emits per-lane results on failure"
+	pass=$((pass + 1))
+else
+	echo "FAIL: lane-results publisher failed RED replay"
+	fail=$((fail + 1))
+fi
 
 # Opt-in Postgres bootstrap: additive inputs, all defaulting to empty.
 check "postgres-image input" "^      postgres-image:"

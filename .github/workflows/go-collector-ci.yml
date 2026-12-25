@@ -1,15 +1,22 @@
-# Reusable Go collector CI — single-module lane bodies (v2).
+# Reusable Go collector CI — single-module lane bodies (v3).
 # Caller: .github/workflows/ci.yml in each collector repo (thin wrapper with
 # paths-filter + job names identical to in-repo implementation).
-# Versioned by tag on eshu-hq/.github (v1, v2, then semver); callers pin the
-# peeled commit SHA with a version comment, never the mutable tag.
+# Versioned by tag on eshu-hq/.github (v1, v2, v3, then semver); callers pin
+# the peeled commit SHA with a version comment, never the mutable tag.
 # Stable job names: lint, test, race, shell, image, boundary, govulncheck,
 # gosec, actionlint, ci-complete. Only ci-complete is ever required.
+# v3 over v2 (eshu-hq/.github#10): workflow_call outputs expose every lane's
+# result (including govulncheck-result, gosec-result, and ci-complete-result)
+# via an always-succeeding lane-results job so callers can file or update
+# per-scan findings issues on scheduled runs with no inline scan bodies;
+# opt-in upload-sarif boolean input (default false, fork-safe: skipped on
+# pull_request) uploads gosec.sarif to the Security tab when the caller grants
+# security-events: write alongside contents: read.
 # v2 over v1: run-govulncheck/run-gosec/run-actionlint/run-boundary path
 # gates; pinned govulncheck (scan-package) and gosec (artifact, never
-# blocking, no Security-tab upload so forks stay green); boundary and
-# actionlint lanes; image tag/context/extra-command hooks; timeout parity;
-# go-version-file instead of a version default; v7 action pins throughout.
+# blocking); boundary and actionlint lanes; image tag/context/extra-command
+# hooks; timeout parity; go-version-file instead of a version default; v7
+# action pins throughout.
 # Additive: postgres-* inputs (all default empty) opt the test and race lanes
 # into a docker-run Postgres bootstrap step; with them unset nothing changes.
 # Additive: test-timeout (default 9m) and race-test-timeout (default 13m) are
@@ -117,6 +124,15 @@ on:
         required: false
         default: false
         type: boolean
+      upload-sarif:
+        description: >-
+          Upload gosec.sarif to the GitHub Security tab via codeql-action/upload-sarif
+          on non-PR events (push, schedule, workflow_dispatch). Default false keeps
+          callers read-only. Fork-safe: skipped on pull_request even when true. Callers
+          enabling this must grant `security-events: write` alongside `contents: read`.
+        required: false
+        default: false
+        type: boolean
       run-actionlint:
         description: Set by caller paths-filter for workflow/shared changes.
         required: false
@@ -208,15 +224,50 @@ on:
         required: false
         default: ''
         type: string
+    outputs:
+      lint-result:
+        description: Outcome of the lint lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.lint-result }}
+      test-result:
+        description: Outcome of the test lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.test-result }}
+      race-result:
+        description: Outcome of the race lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.race-result }}
+      shell-result:
+        description: Outcome of the shell lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.shell-result }}
+      image-result:
+        description: Outcome of the image lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.image-result }}
+      boundary-result:
+        description: Outcome of the boundary lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.boundary-result }}
+      govulncheck-result:
+        description: Outcome of the govulncheck lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.govulncheck-result }}
+      gosec-result:
+        description: Outcome of the gosec lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.gosec-result }}
+      actionlint-result:
+        description: Outcome of the actionlint lane (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.actionlint-result }}
+      ci-complete-result:
+        description: Outcome of ci-complete (success, failure, cancelled, or skipped).
+        value: ${{ jobs.lane-results.outputs.ci-complete-result }}
 
-permissions:
-  contents: read
+# Top-level permissions are intentionally omitted so the gosec job can inherit
+# `security-events: write` when a caller opts into `upload-sarif: true`, while
+# callers that only grant `contents: read` still pass workflow validation.
+# Every other job declares explicit least-privilege permissions below.
 
 jobs:
   lint:
     if: inputs.run-lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -256,6 +307,8 @@ jobs:
     if: inputs.run-test
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: validate test-timeout
@@ -335,6 +388,8 @@ jobs:
     if: inputs.run-race
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: validate race-test-timeout
@@ -442,6 +497,8 @@ jobs:
     if: inputs.run-shell
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck
@@ -454,6 +511,8 @@ jobs:
     if: inputs.run-image
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: build image (no push)
@@ -471,6 +530,8 @@ jobs:
     if: inputs.run-boundary && inputs.boundary-command != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -486,6 +547,8 @@ jobs:
     if: inputs.run-govulncheck
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -500,6 +563,9 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
 
   gosec:
+    # Permissions are omitted here so callers with `contents: read` alone stay
+    # valid, while callers opting into `upload-sarif: true` can grant
+    # `security-events: write` on the calling job.
     if: inputs.run-gosec
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -515,8 +581,9 @@ jobs:
         # and exits non-zero even with zero findings: this step itself never
         # fails the lane. Callers opt into failing on findings, on any event
         # (scheduled runs and pull requests alike), via gosec-fail-on-findings;
-        # with it false (the default) findings stay advisory. No
-        # Security-tab upload: fork PRs run on a read-only token.
+        # with it false (the default) findings stay advisory. Security-tab
+        # upload is opt-in via upload-sarif and skipped on pull_request so
+        # fork PRs stay green on a read-only token.
         env:
           CGO_CFLAGS: ${{ inputs.cgo-cflags }}
         run: gosec -fmt sarif -out "$GITHUB_WORKSPACE/gosec.sarif" ./... > "$GITHUB_WORKSPACE/gosec.log" 2>&1 || true
@@ -534,6 +601,12 @@ jobs:
           n=$(jq '[.runs[].results[]] | length' "$GITHUB_WORKSPACE/gosec.sarif")
           echo "## gosec findings: $n" >> "$GITHUB_STEP_SUMMARY"
           echo "gosec findings: $n"
+      - name: upload SARIF to Security tab (opt-in, non-PR)
+        if: inputs.upload-sarif && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf # codeql-bundle-v2.27.7
+        with:
+          sarif_file: ${{ github.workspace }}/gosec.sarif
+          category: gosec-${{ inputs.module }}
       - name: fail on findings (when gosec-fail-on-findings is set)
         if: inputs.gosec-fail-on-findings
         env:
@@ -575,6 +648,8 @@ jobs:
     if: inputs.run-actionlint
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install actionlint (pinned, sha256-checked)
@@ -593,6 +668,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions: {}
     steps:
       - name: aggregate (pass when needed lanes passed or legitimately skipped)
         run: |
@@ -613,3 +689,47 @@ jobs:
           EOF
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+
+  lane-results:
+    # Always exits 0 so workflow_call outputs remain populated for caller jobs
+    # (for example scheduled per-scan findings filing) even when a lane and
+    # ci-complete fail. Depends on ci-complete so it never delays the required
+    # ci-complete status check.
+    needs: [lint, test, race, shell, image, boundary, govulncheck, gosec, actionlint, ci-complete]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      lint-result: ${{ steps.results.outputs.lint-result }}
+      test-result: ${{ steps.results.outputs.test-result }}
+      race-result: ${{ steps.results.outputs.race-result }}
+      shell-result: ${{ steps.results.outputs.shell-result }}
+      image-result: ${{ steps.results.outputs.image-result }}
+      boundary-result: ${{ steps.results.outputs.boundary-result }}
+      govulncheck-result: ${{ steps.results.outputs.govulncheck-result }}
+      gosec-result: ${{ steps.results.outputs.gosec-result }}
+      actionlint-result: ${{ steps.results.outputs.actionlint-result }}
+      ci-complete-result: ${{ steps.results.outputs.ci-complete-result }}
+    steps:
+      - name: publish per-lane results
+        id: results
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'LANE_RESULTS_EOF'
+          import json, os
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          lanes = (
+              "lint", "test", "race", "shell", "image",
+              "boundary", "govulncheck", "gosec", "actionlint", "ci-complete",
+          )
+          out_path = os.environ["GITHUB_OUTPUT"]
+          with open(out_path, "a", encoding="utf-8") as fh:
+              for lane in lanes:
+                  entry = needs.get(lane)
+                  result = entry.get("result", "") if isinstance(entry, dict) else ""
+                  line = f"{lane}-result={result}"
+                  fh.write(line + "\n")
+                  print(line)
+          LANE_RESULTS_EOF

@@ -2,6 +2,12 @@
 # Pass `modules` once; get per-module lint/test/race plus generate-check,
 # shell, govulncheck, gosec, consumer-compat, actionlint, and skip-aware
 # ci-complete. Reference: eshu-sdk .github/workflows/ci.yml. Tag-versioned.
+# Additive: test-timeout (default 9m) and race-test-timeout (default 13m) are
+# passed to `go test -timeout` in the test and race lanes. The test lane's job
+# limit is 15m and the race lane's is 20m; the race validate step rejects a
+# race-test-timeout above 16m (job_limit_min 20 minus margin_min 4; keep
+# job_limit_min equal to the race job's timeout-minutes, checked by
+# selftest/check-timeouts.sh). Format: whole number plus s, m or h.
 name: go-multi-module-ci (reusable)
 
 on:
@@ -95,6 +101,23 @@ on:
         description: Expected sha256 of the actionlint tarball.
         required: false
         default: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'
+        type: string
+      test-timeout:
+        description: >-
+          Value for `go test -timeout` in the test lane: a whole number plus s, m or h
+          (for example 9m). Keep it under the lane's 15 minute job limit so a hang
+          usually yields Go's goroutine dump rather than a job cancel.
+        required: false
+        default: '9m'
+        type: string
+      race-test-timeout:
+        description: >-
+          Value for `go test -timeout` in the race lane: a whole number plus s, m or h
+          (for example 13m). The race job is cut off at 20 minutes and the lane
+          rejects a value above 16m, which leaves 4 minutes for checkout, toolchain
+          setup, the race compile and the coverage upload.
+        required: false
+        default: '13m'
         type: string
 
 permissions:
@@ -282,6 +305,14 @@ jobs:
         module: ${{ fromJSON(needs.changes.outputs.test) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: validate test-timeout
+        env:
+          TEST_TIMEOUT: ${{ inputs.test-timeout }}
+        run: |
+          if ! [[ $TEST_TIMEOUT =~ ^[1-9][0-9]*(s|m|h)$ ]]; then
+            printf '::error::test-timeout must be a whole number plus s, m or h (for example 9m); got: %q\n' "$TEST_TIMEOUT"
+            exit 1
+          fi
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: ${{ matrix.module }}/go.mod
@@ -290,7 +321,9 @@ jobs:
         run: GOWORK=off go build ./...
         working-directory: ${{ matrix.module }}
       - name: Test
-        run: GOWORK=off go test ./... -count=1
+        env:
+          TEST_TIMEOUT: ${{ inputs.test-timeout }}
+        run: GOWORK=off go test ./... -count=1 -timeout "$TEST_TIMEOUT"
         working-directory: ${{ matrix.module }}
 
   race:
@@ -305,6 +338,33 @@ jobs:
         module: ${{ fromJSON(needs.changes.outputs.race) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: validate race-test-timeout
+        env:
+          RACE_TEST_TIMEOUT: ${{ inputs.race-test-timeout }}
+        run: |
+          if ! [[ $RACE_TEST_TIMEOUT =~ ^[1-9][0-9]*(s|m|h)$ ]]; then
+            printf '::error::race-test-timeout must be a whole number plus s, m or h (for example 13m); got: %q\n' "$RACE_TEST_TIMEOUT"
+            exit 1
+          fi
+          # The race job is cut off at job_limit_min minutes (keep this equal to
+          # its timeout-minutes). Checkout, setup-go, the race compile and the
+          # coverage upload run outside -timeout, so keep margin_min minutes of
+          # room: a hang then ends in Go's goroutine dump, not a job cancel.
+          job_limit_min=20
+          margin_min=4
+          max_min=$((job_limit_min - margin_min))
+          num=${RACE_TEST_TIMEOUT%[smh]}
+          case ${RACE_TEST_TIMEOUT: -1} in
+            s) mult=1 ;;
+            m) mult=60 ;;
+            h) mult=3600 ;;
+          esac
+          # More than 6 digits is far past any limit; checking the length first
+          # keeps the arithmetic below clear of 64-bit overflow.
+          if [ "${#num}" -gt 6 ] || [ $((10#$num * mult)) -gt $((max_min * 60)) ]; then
+            printf '::error::race-test-timeout %q leaves less than %d minutes under the %d minute race job limit; the largest accepted value is %dm\n' "$RACE_TEST_TIMEOUT" "$margin_min" "$job_limit_min" "$max_min"
+            exit 1
+          fi
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: ${{ matrix.module }}/go.mod
@@ -317,7 +377,9 @@ jobs:
           slug="$(printf '%s' "$MODULE" | tr '/' '-')"
           echo "slug=$slug" >> "$GITHUB_OUTPUT"
       - name: Race
-        run: GOWORK=off go test -race ./... -count=1 -coverprofile=coverage.out
+        env:
+          RACE_TEST_TIMEOUT: ${{ inputs.race-test-timeout }}
+        run: GOWORK=off go test -race ./... -count=1 -coverprofile=coverage.out -timeout "$RACE_TEST_TIMEOUT"
         working-directory: ${{ matrix.module }}
       - name: Upload coverprofile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
