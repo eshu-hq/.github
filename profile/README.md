@@ -4,6 +4,10 @@
 this, who owns it, and how do we know?" across your code, infrastructure,
 docs, and incidents, with the evidence attached.**
 
+> **Status:** Eshu is pre-release software. Pin release and chart versions and
+> check [Maturity at a glance](https://github.com/eshu-hq/eshu#maturity-at-a-glance)
+> before deploying.
+
 Eshu reads your repositories, docs, deployment config, cloud inventory,
 packages, incidents, and runtime signals. It links what it finds into one
 graph: a function links to its callers, a service links to what deploys it
@@ -22,6 +26,7 @@ Ask things like:
 | If you want to... | Go to |
 | --- | --- |
 | Try Eshu on a repo or a seeded demo | [Eshu README and Quickstart](https://github.com/eshu-hq/eshu#quickstart) |
+| Get a 5-minute overview (no install) | [Eshu for engineering leaders](https://github.com/eshu-hq/eshu/blob/main/docs/public/for-leaders.md) |
 | Understand what Eshu is for, in plain English | [Why Eshu](https://github.com/eshu-hq/eshu/blob/main/docs/public/why-eshu.md) |
 | Look up a term | [Glossary](https://github.com/eshu-hq/eshu/blob/main/docs/public/glossary.md) |
 | Find which repo owns what | [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md) |
@@ -40,18 +45,24 @@ evidence is reported, not invented:
 
 | Label | Plain-English meaning |
 | --- | --- |
-| `exact` | Directly observed in source, with the evidence attached |
-| `derived` | Inferred from linked evidence; the chain of evidence is shown |
-| `partial` | Some of the evidence is missing; the answer says what is not covered |
-| `fallback` | A weaker method answered because the stronger one was unavailable |
-| `unsupported` | Eshu cannot answer this yet, and says so instead of guessing |
+| `exact` | Read straight from authoritative graph truth, such as a parsed call or a declared deployment. |
+| `derived` | Computed deterministically by linking indexed evidence. |
+| `partial` | Eshu hit its work budget before proving the answer complete. You get the first rows plus a cursor to continue. |
+| `fallback` | A useful lead from exploratory evidence, not authoritative for the question. |
+| `unsupported` | This runtime can't answer the question accurately, so Eshu refuses instead of guessing. |
+
+See [Truth labels](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/truth-label-protocol.md)
+for the exact contract.
 
 ## How Eshu is built
 
-Eshu is built with AI coding agents under explicit engineering rigor:
-regression tests before bug fixes, accuracy before speed, no silent
-fallbacks, and checks that cannot be bypassed. Read how that works in
-[CONTRIBUTING](https://github.com/eshu-hq/eshu/blob/main/CONTRIBUTING.md) and
+Built 100% with AI, directed by a human maintainer who owns the architecture,
+the data model, and every release decision. Quality is enforced by CI checks
+and review gates: golden corpora, independent cross-provider review,
+regression tests before bug fixes, accuracy before speed, no silent fallbacks,
+and checks that cannot be bypassed. Read how that works in
+[How Eshu proves itself](https://github.com/eshu-hq/eshu/blob/main/docs/public/concepts/how-eshu-proves-itself.md),
+[CONTRIBUTING](https://github.com/eshu-hq/eshu/blob/main/CONTRIBUTING.md), and
 [Code with agents](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/coding-with-agents.md).
 
 ## Ecosystem
@@ -65,7 +76,7 @@ is the full, always-current list. This is the short tour.
 | --- | --- |
 | [eshu](https://github.com/eshu-hq/eshu) | The context graph: parsers, reducer, graph projection, Console, and docs. Start here. |
 | [eshu-ingester](https://github.com/eshu-hq/eshu-ingester) | Intake of facts into the pipeline. An early skeleton today, not a running service yet. |
-| [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) | Schedules collectors and hands out their work. Being extracted from the core. |
+| [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) | Standalone workflow planning and scheduling service |
 | [eshu-webhook](https://github.com/eshu-hq/eshu-webhook) | Takes in and verifies webhooks when something changes |
 | [eshu-scanner-worker](https://github.com/eshu-hq/eshu-scanner-worker) | Runs security scanners and emits what they find as facts |
 
@@ -78,7 +89,7 @@ Console (source in `eshu`) all query `eshu-api`.
 | --- | --- |
 | [eshu-api](https://github.com/eshu-hq/eshu-api) | The HTTP API: authentication, versioned routes, and read models over the graph |
 | [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) | The MCP server that gives AI assistants read-only Eshu tools |
-| [eshu-cli](https://github.com/eshu-hq/eshu-cli) | The standalone command-line client for a remote Eshu API. The local `demo` and `graph` commands stay in the core `eshu` binary while extraction completes. |
+| [eshu-cli](https://github.com/eshu-hq/eshu-cli) | Command-line client for querying a running `eshu-api` (core `eshu` keeps `admin`, `graph`, `index`, `mcp start`, and component commands; `demo`/`scan`/`first-run` are tracked in [`eshu-hq/eshu#13290`](https://github.com/eshu-hq/eshu/issues/13290)) |
 | [eshu-extension-host](https://github.com/eshu-hq/eshu-extension-host) | Runs approved extension collectors safely |
 | [eshu-automations](https://github.com/eshu-hq/eshu-automations) | Security automations, webhook sinks, and a Slack bot built on Eshu's read-only APIs |
 
