@@ -254,7 +254,7 @@ jobs:
         module: ${{ fromJSON(needs.changes.outputs.lint) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
@@ -313,7 +313,7 @@ jobs:
             printf '::error::test-timeout must be a whole number plus s, m or h (for example 9m); got: %q\n' "$TEST_TIMEOUT"
             exit 1
           fi
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
@@ -365,7 +365,7 @@ jobs:
             printf '::error::race-test-timeout %q leaves less than %d minutes under the %d minute race job limit; the largest accepted value is %dm\n' "$RACE_TEST_TIMEOUT" "$margin_min" "$job_limit_min" "$max_min"
             exit 1
           fi
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
@@ -415,7 +415,7 @@ jobs:
           else mod="$(printf '%s' "$GEN_MODULES_JSON" | jq -r '.[0] // empty')"; fi
           [ -n "$mod" ] || { echo "no generate-check module resolved" >&2; exit 1; }
           echo "mod=$mod" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ steps.gomodule.outputs.mod }}/go.mod
           cache-dependency-path: ${{ steps.gomodule.outputs.mod }}/go.sum
@@ -444,7 +444,7 @@ jobs:
         module: ${{ fromJSON(needs.changes.outputs.vuln) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
@@ -469,7 +469,7 @@ jobs:
         module: ${{ fromJSON(needs.changes.outputs.sec) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ matrix.module }}/go.mod
           cache-dependency-path: ${{ matrix.module }}/go.sum
@@ -524,7 +524,7 @@ jobs:
           else mod="$(printf '%s' "$MODULES_JSON" | jq -r '.[0] // empty')"; fi
           [ -n "$mod" ] || { echo "no primary module resolved" >&2; exit 1; }
           echo "mod=$mod" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ steps.gomodule.outputs.mod }}/go.mod
           cache-dependency-path: ${{ steps.gomodule.outputs.mod }}/go.sum
