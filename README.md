@@ -124,7 +124,7 @@ SDK callers pass `working-directory` per module (`collector`, `factschema`).
 ```yaml
 jobs:
   go-ci:
-    uses: eshu-hq/.github/.github/workflows/go-multi-module-ci.yml@v2
+    uses: eshu-hq/.github/.github/workflows/go-multi-module-ci.yml@4d01ab90baf5dd77c21cc1ee6bdf701332613449 # v2
     with:
       modules: '["collector", "factschema"]'
       coverage-floors: '{"collector": "85.0", "factschema": "48.3"}'
@@ -240,6 +240,8 @@ GitHub serves the files below as organization-wide defaults for every
 - [`SECURITY.md`](SECURITY.md) — report vulnerabilities privately through
   GitHub Private Vulnerability Reporting; never open a public issue.
 - [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — Contributor Covenant v2.1.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution guidelines, local
+  verification expectations, and PR workflow.
 - [`SUPPORT.md`](SUPPORT.md) — where to find docs, file issues, and report
   security problems.
 - [`PULL_REQUEST_TEMPLATE.md`](PULL_REQUEST_TEMPLATE.md) — default pull
