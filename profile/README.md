@@ -38,6 +38,17 @@ the Helm chart for shared team and production deployments. Both live in
 [`eshu-deploy`](https://github.com/eshu-hq/eshu-deploy). Neo4j is the
 supported graph backend for deployed installs, alongside PostgreSQL.
 
+## System context
+
+```mermaid
+flowchart LR
+  Dev["Developers and Operators"] -->|"Query via CLI, HTTP API, Console"| Eshu["Eshu Context Graph\n(Sync, parse, reduce, project, query)"]
+  AI["AI Assistants\n(Claude, Cursor, VS Code, Codex)"] -->|"Query via MCP"| Eshu
+  Eshu -->|"Read via git and read-only collectors"| Ext["External Systems\n(Repos, cloud, Kubernetes, CI/CD, security, observability)"]
+  Eshu -->|"Store facts, queues, read models"| PG[("PostgreSQL")]
+  Eshu -->|"Project and query graph truth"| Neo4j[("Neo4j")]
+```
+
 ## How to read an answer
 
 Every answer carries a truth label and a freshness state, so missing
