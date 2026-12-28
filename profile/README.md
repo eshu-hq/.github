@@ -60,7 +60,10 @@ evidence is reported, not invented:
 | `derived` | Computed deterministically by linking indexed evidence. |
 | `partial` | Eshu hit its work budget before proving the answer complete. You get the first rows plus a cursor to continue. |
 | `fallback` | A useful lead from exploratory evidence, not authoritative for the question. |
-| `unsupported` | This runtime can't answer the question accurately, so Eshu refuses instead of guessing. |
+
+Missing data is reported as `missing_evidence` rather than invented, and
+disabled or unavailable capabilities refuse with error code
+`unsupported_capability` instead of guessing.
 
 See [Truth labels](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/truth-label-protocol.md)
 for the exact contract.
@@ -85,8 +88,9 @@ is the full, always-current list. This is the short tour.
 
 | Repository | What it does |
 | --- | --- |
-| [eshu](https://github.com/eshu-hq/eshu) | The context graph: parsers, reducer, graph projection, Console, and docs. Start here. |
-| [eshu-ingester](https://github.com/eshu-hq/eshu-ingester) | Intake of facts into the pipeline. An early skeleton today, not a running service yet. |
+| [eshu](https://github.com/eshu-hq/eshu) | The context graph: fact storage, reducer, graph projection, Console, and docs. Start here. |
+| [eshu-parser](https://github.com/eshu-hq/eshu-parser) | Standalone CGO tree-sitter and structured-file multi-language parser library |
+| [eshu-collector-git](https://github.com/eshu-hq/eshu-collector-git) | Standalone Git repository collector that parses files and streams fact frames |
 | [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) | Standalone workflow planning and scheduling service |
 | [eshu-webhook](https://github.com/eshu-hq/eshu-webhook) | Takes in and verifies webhooks when something changes |
 | [eshu-scanner-worker](https://github.com/eshu-hq/eshu-scanner-worker) | Runs security scanners and emits what they find as facts |
@@ -100,7 +104,7 @@ Console (source in `eshu`) all query `eshu-api`.
 | --- | --- |
 | [eshu-api](https://github.com/eshu-hq/eshu-api) | The HTTP API: authentication, versioned routes, and read models over the graph |
 | [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) | The MCP server that gives AI assistants read-only Eshu tools |
-| [eshu-cli](https://github.com/eshu-hq/eshu-cli) | Command-line client for querying a running `eshu-api` (core `eshu` keeps `admin`, `graph`, `index`, `mcp start`, and component commands; `demo`/`scan`/`first-run` are tracked in [`eshu-hq/eshu#13290`](https://github.com/eshu-hq/eshu/issues/13290)) |
+| [eshu-cli](https://github.com/eshu-hq/eshu-cli) | Standalone command-line client with full query, `demo`, `first-run`, `mcp`, `docs verify`, and `vuln-scan` parity (core `eshu` keeps `admin`, `graph`, `watch`, and component commands) |
 | [eshu-extension-host](https://github.com/eshu-hq/eshu-extension-host) | Runs approved extension collectors safely |
 | [eshu-automations](https://github.com/eshu-hq/eshu-automations) | Security automations, webhook sinks, and a Slack bot built on Eshu's read-only APIs |
 
