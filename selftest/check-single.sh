@@ -146,7 +146,7 @@ check_in_job "gosec timeout 30" "gosec" 'timeout-minutes: 30'
 
 # v7 action pins throughout; old pins gone.
 check "checkout v7 pin" 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-check "setup-go v7 pin" 'actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e'
+check "setup-go v7 pin" 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
 check "upload-artifact v7 pin" 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
 check "shellcheck 2.0.0 pin" 'action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38'
 check_absent "old checkout pin gone" 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'
