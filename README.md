@@ -243,7 +243,8 @@ evidence trailers). See `scripts/check-no-tracker-leaks.sh` for the exact rule
 list.
 
 History and test paths are allowed: `CHANGELOG*.md`, `releases/`, `decisions/`,
-ADRs, `//nolint:` directives, `*_test.go`, and `testdata/`.
+ADRs, bare `//nolint:...` directives with no tracker reference, `*_test.go`,
+and `testdata/`.
 
 ```bash
 bash scripts/check-no-tracker-leaks.sh --base origin/main --head HEAD
