@@ -137,6 +137,14 @@ jobs:
       - name: shape and behavior proof for deploy-ci
         run: bash selftest/check-deploy.sh
 
+  tracker-leaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: shape and behavior proof for tracker-leaks guard
+        run: bash selftest/check-no-tracker-leaks.sh
+
   actionlint:
     runs-on: ubuntu-latest
     timeout-minutes: 5

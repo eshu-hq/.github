@@ -25,7 +25,7 @@ jobs:
       image-tag: my-collector:ci
 ```
 
-v3 parity hooks over v2 (`eshu-hq/.github#10`; all 10 stable job/context
+v3 parity hooks over v2 (all 10 stable job/context
 names unchanged):
 
 - **Caller-observable per-lane results (`workflow_call.outputs`)**:
@@ -198,7 +198,7 @@ jobs:
 ```
 
 - Deploy-lane reusable workflow: `.github/workflows/deploy-ci.yml`
-  (`workflow_call`, unblocking `eshu-hq/eshu-deploy#3`). Owns the deploy
+  (`workflow_call`). Owns the deploy
   lane bodies behind stable job names (`lint`, `charts`, `compose`,
   `manifests`, `go`, `role-grants-live`, `ci-complete`) plus per-lane
   `workflow_call.outputs` (`lint-result`, `charts-result`, `compose-result`,
@@ -231,6 +231,36 @@ jobs:
       helm-version: v4.2.3
       schema-ref: 495ec0002259b803b345587b56195fd5782e33f3
 ```
+
+## Tracker-leak guard
+
+`scripts/check-no-tracker-leaks.sh` (and the self-contained reusable workflow
+`.github/workflows/check-no-tracker-leaks.yml`) fails on **newly added lines**
+in Markdown files and Go doc comments that leak internal tracker references or
+review-process shorthand (issue/PR numbers, org-repo `#` refs, GitHub
+issue/pull URLs, wave/epic labels, internal review/verdict shorthand, and PR
+evidence trailers). See `scripts/check-no-tracker-leaks.sh` for the exact rule
+list.
+
+History and test paths are allowed: `CHANGELOG*.md`, `releases/`, `decisions/`,
+ADRs, `//nolint:` directives, `*_test.go`, and `testdata/`.
+
+```bash
+bash scripts/check-no-tracker-leaks.sh --base origin/main --head HEAD
+git diff --unified=0 | bash scripts/check-no-tracker-leaks.sh --stdin
+```
+
+Callers can run it from CI via:
+
+```yaml
+jobs:
+  tracker-leaks:
+    uses: eshu-hq/.github/.github/workflows/check-no-tracker-leaks.yml@<peeled-SHA>
+```
+
+Optional inputs: `base-ref`, `head-ref`, `fetch-depth` (default `0`), and
+`allow-paths-regex`. Proof: `selftest/check-no-tracker-leaks.sh` (wired as
+`tracker-leaks` in `selftest.yml`).
 
 ## Community-health defaults
 
