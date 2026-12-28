@@ -59,8 +59,8 @@ done
 
 # Pinned actions (40-hex SHAs).
 check "checkout v7.0.1 pin" 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-check "setup-python v6.3.0 pin" 'actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1'
-check "setup-helm v5.0.0 pin" 'azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2'
+check "setup-python v7.1.0 pin" 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
+check "setup-helm v5.1.0 pin" 'azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e'
 check "setup-go v7.1.0 pin" 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
 
 # versions-file and schema-ref inputs reach bash via env:, not template interpolation.

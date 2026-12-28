@@ -257,8 +257,8 @@ ea165f8d65b6e75b540449e92b4886f43607fa02
 22fd014b7bfcd88c892bfccea1784cade496cdef
 00cae500b08a931fb5698e11e79bfbd38e612a38
 85fbd84f16fa50e45d9220231f4d97196476e3bf
-ece7cb06caefa5fff74198d8649806c4678c61a1
-dda3372f752e03dde6b3237bc9431cdc2f7a02a2
+6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+2f5e7bc67f1f9972ab16657bb795f36d8f04de0e
 d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
 pin_fail=0
 if refs="$(grep -rho 'uses: [^ ]*' "$REPO_ROOT"/.github/workflows/*.yml | sed 's/^uses: //')"; then
