@@ -132,7 +132,11 @@ expect_red "Go block comment line with arbiter verdict" "pkg/foo.go" " * arbiter
 expect_red "Go standalone comment with //nolint and tracker ref" "pkg/foo.go" "// See eshu-hq/eshu#1234 //nolint:errcheck"
 expect_red "Go standalone //nolint comment with tracker ref" "pkg/foo.go" "//nolint:errcheck // #1234"
 expect_red "Go inline comment with tracker ref before //nolint" "pkg/foo.go" "x := f() // See eshu-hq/eshu#1234 //nolint:errcheck"
+expect_red "Go inline //nolint comment with #N leak" "pkg/foo.go" "x := f() //nolint:errcheck // #1234"
+expect_red "Go inline //nolint comment with org-repo leak" "pkg/foo.go" "x := f() //nolint:errcheck See eshu-hq/eshu#1234"
+expect_red "Go inline //nolint comment with Wave leak" "pkg/foo.go" "x := f() //nolint:errcheck // Wave 3"
 expect_red "Go string containing //nolint before leaked comment" "pkg/foo.go" 'x := "foo //nolint:errcheck" // #1234'
+expect_red "Markdown color hex with separate tracker ref still red" "docs/guide.md" "Use color: #000000; see #1234."
 
 # 5. GREEN cases — allowlisted paths.
 expect_green "CHANGELOG.md allowed" "CHANGELOG.md" "- Fixed crash (eshu-hq/eshu#13290, PR #42)"
@@ -145,8 +149,12 @@ expect_green "*_test.go allowed" "pkg/foo_test.go" "// Regression test for eshu-
 expect_green "testdata/ allowed" "pkg/testdata/sample.md" "No-Regression Evidence: fixture"
 
 # 6. GREEN cases — Go non-comment code, //nolint, non-target files, URLs.
-expect_green "Go //nolint directive allowed" "pkg/foo.go" "x := f() //nolint:errcheck // #1234"
+expect_green "Go bare //nolint directive allowed" "pkg/foo.go" "x := f() //nolint:errcheck"
+expect_green "Go //nolint directive with non-tracker reason allowed" "pkg/foo.go" "x := f() //nolint:errcheck // intentional ignore"
 expect_green "Go non-comment hex color allowed" "pkg/foo.go" 'const color = "#123456"'
+expect_green "Markdown brand color hex allowed" "docs/guide.md" "Use brand color #123456 for headers."
+expect_green "Markdown CSS property hex color allowed" "docs/guide.md" "color: #333; background: #000000;"
+expect_green "Markdown backticked solid hex color allowed" "docs/guide.md" "Default ink is \`#111111\`."
 expect_green "Go URL in string literal allowed" "pkg/foo.go" 'const u = "https://github.com/eshu-hq/eshu/issues/99"'
 expect_green "Markdown HTML entity allowed" "docs/guide.md" "Use &#123; for brace."
 expect_green "Markdown generic /issues link (no trailing slash) allowed" "SUPPORT.md" "Open https://github.com/eshu-hq/eshu/issues"
@@ -167,6 +175,22 @@ if make_diff "internal/archive/notes.md" "See #1234" | ALLOW_PATHS_REGEX='^inter
 	ok "GREEN (script): ALLOW_PATHS_REGEX skips matching path"
 else
 	bad "GREEN (script): ALLOW_PATHS_REGEX skips matching path"
+	cat "$work/out"
+fi
+rc=0
+make_diff "docs/guide.md" "clean" | ALLOW_PATHS_REGEX='([' bash "$script" --stdin >"$work/out" 2>&1 || rc=$?
+if [ "$rc" -eq 2 ]; then
+	ok "EXIT 2 (script): invalid ALLOW_PATHS_REGEX returns exit 2"
+else
+	bad "EXIT 2 (script): invalid ALLOW_PATHS_REGEX returns exit 2 (exit=$rc)"
+	cat "$work/out"
+fi
+rc=0
+make_diff "docs/guide.md" "clean" | ALLOW_PATHS_REGEX='([' python3 "$work/wf.py" >"$work/out" 2>&1 || rc=$?
+if [ "$rc" -eq 2 ]; then
+	ok "EXIT 2 (workflow): invalid ALLOW_PATHS_REGEX returns exit 2"
+else
+	bad "EXIT 2 (workflow): invalid ALLOW_PATHS_REGEX returns exit 2 (exit=$rc)"
 	cat "$work/out"
 fi
 

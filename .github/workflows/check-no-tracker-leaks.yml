@@ -87,7 +87,11 @@ jobs:
           )
 
           extra_allow = os.environ.get("ALLOW_PATHS_REGEX", "")
-          EXTRA_ALLOW_RE = re.compile(extra_allow) if extra_allow else None
+          try:
+              EXTRA_ALLOW_RE = re.compile(extra_allow) if extra_allow else None
+          except re.error as exc:
+              print(f"error: invalid ALLOW_PATHS_REGEX: {exc}", file=sys.stderr)
+              sys.exit(2)
 
           MARKDOWN_EXT_RE = re.compile(r"\.(?:md|mdx|markdown)$", re.IGNORECASE)
           HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
@@ -122,7 +126,26 @@ jobs:
               return bool(MARKDOWN_EXT_RE.search(path)) or path.endswith(".go")
 
 
-          NOLINT_DIRECTIVE_RE = re.compile(r"nolint:[A-Za-z0-9_,:-]+(?:\s|$)")
+          NOLINT_DIRECTIVE_RE = re.compile(r"^\s*nolint:[A-Za-z0-9_,:-]+(?:\s|$)")
+          CSS_HEX_COLOR_RE = re.compile(
+              r"(?i)(?:(?:\b(?:(?:background|border|outline|accent|caret|text-decoration|brand|font)-)?color|"
+              r"\b(?:background|bg|fill|stroke|border|outline|hex)\b)\s*[:=]?\s*[`\"']?|"
+              r"\b(?:style|data-color)\s*=\s*[`\"'][^`\"']*?)"
+              r"(?P<hex>#(?:\d{6}|\d{3}))(?![0-9A-Za-z])"
+              r"|(?P<solid_hex>(?<=[`\"'=])#(?:0{6}|1{6}|2{6}|3{6}|4{6}|5{6}|6{6}|7{6}|8{6}|9{6})(?![0-9A-Za-z]))"
+          )
+
+
+          def strip_css_hex_colors(text: str) -> str:
+              """Drop all-digit CSS hex color tokens so short-issue-ref does not flag them."""
+              def _replace(match: re.Match[str]) -> str:
+                  group = "hex" if match.group("hex") is not None else "solid_hex"
+                  start, end = match.span(group)
+                  offset = match.start()
+                  full = match.group(0)
+                  return full[: start - offset] + full[end - offset :]
+
+              return CSS_HEX_COLOR_RE.sub(_replace, text)
 
 
           def extract_go_comment(line: str) -> str:
@@ -166,8 +189,8 @@ jobs:
                           in_raw = True
                       elif ch == "/" and i + 1 < n and line[i + 1] == "/":
                           comment = line[i + 2:]
-                          if line[:i].strip() and NOLINT_DIRECTIVE_RE.match(comment):
-                              return ""
+                          if line[:i].strip():
+                              comment = NOLINT_DIRECTIVE_RE.sub("", comment, count=1)
                           return comment
                       elif ch == "/" and i + 1 < n and line[i + 1] == "*":
                           return line[i:]
@@ -207,10 +230,16 @@ jobs:
                       continue
                   if line.startswith("+"):
                       content = line[1:]
-                      check_text = extract_go_comment(content) if current_path.endswith(".go") else content
+                      is_go = current_path.endswith(".go")
+                      check_text = extract_go_comment(content) if is_go else content
                       if check_text:
                           for rule, pattern in LEAK_RULES:
-                              hit = pattern.search(check_text)
+                              target_text = (
+                                  strip_css_hex_colors(check_text)
+                                  if rule == "short-issue-ref" and not is_go
+                                  else check_text
+                              )
+                              hit = pattern.search(target_text)
                               if hit:
                                   findings.append((current_path, line_no, rule, hit.group(0)))
                                   break
