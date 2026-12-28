@@ -129,6 +129,10 @@ expect_red "No-Observability-Change trailer in Markdown" "docs/notes.md" "No-Obs
 expect_red "Go doc comment with org-repo ref" "pkg/foo.go" "// See eshu-hq/eshu#1234 for context."
 expect_red "Go inline comment with PR ref" "pkg/foo.go" "x := 1 // PR #88"
 expect_red "Go block comment line with arbiter verdict" "pkg/foo.go" " * arbiter verdict: keep"
+expect_red "Go standalone comment with //nolint and tracker ref" "pkg/foo.go" "// See eshu-hq/eshu#1234 //nolint:errcheck"
+expect_red "Go standalone //nolint comment with tracker ref" "pkg/foo.go" "//nolint:errcheck // #1234"
+expect_red "Go inline comment with tracker ref before //nolint" "pkg/foo.go" "x := f() // See eshu-hq/eshu#1234 //nolint:errcheck"
+expect_red "Go string containing //nolint before leaked comment" "pkg/foo.go" 'x := "foo //nolint:errcheck" // #1234'
 
 # 5. GREEN cases — allowlisted paths.
 expect_green "CHANGELOG.md allowed" "CHANGELOG.md" "- Fixed crash (eshu-hq/eshu#13290, PR #42)"
@@ -201,6 +205,32 @@ if [ "$rc" -eq 1 ]; then
 else
 	bad "git --staged mode catches newly added leak (exit=$rc)"
 	cat "$work/out"
+fi
+# Reset staged leak, commit a multi-line file, then rename+append leak.
+(
+	cd "$repo"
+	git reset -q HEAD README.md
+	git checkout -q -- README.md
+	seq 1 20 | sed 's/^/line /' >docs_old.md
+	git add docs_old.md
+	git commit -q -m "add docs_old"
+	git mv docs_old.md docs_new.md
+	printf 'See eshu-hq/eshu#13290\n' >>docs_new.md
+	git add docs_new.md
+)
+rc=0
+(cd "$repo" && bash "$OLDPWD/$script" --staged >"$work/out" 2>&1) || rc=$?
+if [ "$rc" -eq 1 ]; then
+	ok "git --staged mode catches leak in renamed+modified file"
+else
+	bad "git --staged mode catches leak in renamed+modified file (exit=$rc)"
+	cat "$work/out"
+fi
+# Also verify workflow fails closed when no base ref can be resolved.
+if grep -q 'echo "error: no base ref available; pass base-ref input" >&2' "$wf" && ! grep -q 'no base ref available; skipping' "$wf" && grep -q 'diff -M --unified=0 --no-color --diff-filter=ACMR' "$wf"; then
+	ok "workflow fails closed on missing base ref and scans renames"
+else
+	bad "workflow missing fail-closed base-ref or rename filter"
 fi
 
 echo "tracker-leaks proof: $pass PASS, $fail FAIL"

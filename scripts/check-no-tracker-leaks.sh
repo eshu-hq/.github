@@ -122,10 +122,11 @@ def is_in_scope(path: str) -> bool:
     return bool(MARKDOWN_EXT_RE.search(path)) or path.endswith(".go")
 
 
+NOLINT_DIRECTIVE_RE = re.compile(r"nolint:[A-Za-z0-9_,:-]+(?:\s|$)")
+
+
 def extract_go_comment(line: str) -> str:
     """Return comment text from a Go source line, or empty string if none."""
-    if "//nolint:" in line:
-        return ""
     stripped = line.lstrip()
     if stripped.startswith("//"):
         return stripped[2:]
@@ -164,7 +165,10 @@ def extract_go_comment(line: str) -> str:
             elif ch == "`":
                 in_raw = True
             elif ch == "/" and i + 1 < n and line[i + 1] == "/":
-                return line[i + 2:]
+                comment = line[i + 2:]
+                if line[:i].strip() and NOLINT_DIRECTIVE_RE.match(comment):
+                    return ""
+                return comment
             elif ch == "/" and i + 1 < n and line[i + 1] == "*":
                 return line[i:]
         i += 1
@@ -234,10 +238,10 @@ stdin)
 	run_scan
 	;;
 staged)
-	git -c core.quotepath=false diff --cached --unified=0 --no-color --diff-filter=AM | run_scan
+	git -c core.quotepath=false diff -M --cached --unified=0 --no-color --diff-filter=ACMR | run_scan
 	;;
 range)
-	git -c core.quotepath=false diff --unified=0 --no-color --diff-filter=AM "$rev_range" | run_scan
+	git -c core.quotepath=false diff -M --unified=0 --no-color --diff-filter=ACMR "$rev_range" | run_scan
 	;;
 diff)
 	if [ -z "$base_ref" ]; then
@@ -250,6 +254,6 @@ diff)
 			exit 2
 		fi
 	fi
-	git -c core.quotepath=false diff --unified=0 --no-color --diff-filter=AM "${base_ref}...${head_ref}" | run_scan
+	git -c core.quotepath=false diff -M --unified=0 --no-color --diff-filter=ACMR "${base_ref}...${head_ref}" | run_scan
 	;;
 esac

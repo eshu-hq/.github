@@ -64,8 +64,8 @@ jobs:
             elif git rev-parse --verify --quiet HEAD~1 >/dev/null; then
               base_ref="HEAD~1"
             else
-              echo "check-no-tracker-leaks: no base ref available; skipping"
-              exit 0
+              echo "error: no base ref available; pass base-ref input" >&2
+              exit 1
             fi
           fi
           scanner="$(mktemp)"
@@ -122,10 +122,11 @@ jobs:
               return bool(MARKDOWN_EXT_RE.search(path)) or path.endswith(".go")
 
 
+          NOLINT_DIRECTIVE_RE = re.compile(r"nolint:[A-Za-z0-9_,:-]+(?:\s|$)")
+
+
           def extract_go_comment(line: str) -> str:
               """Return comment text from a Go source line, or empty string if none."""
-              if "//nolint:" in line:
-                  return ""
               stripped = line.lstrip()
               if stripped.startswith("//"):
                   return stripped[2:]
@@ -164,7 +165,10 @@ jobs:
                       elif ch == "`":
                           in_raw = True
                       elif ch == "/" and i + 1 < n and line[i + 1] == "/":
-                          return line[i + 2:]
+                          comment = line[i + 2:]
+                          if line[:i].strip() and NOLINT_DIRECTIVE_RE.match(comment):
+                              return ""
+                          return comment
                       elif ch == "/" and i + 1 < n and line[i + 1] == "*":
                           return line[i:]
                   i += 1
@@ -226,4 +230,4 @@ jobs:
 
           print("check-no-tracker-leaks: clean")
           TRACKER_LEAKS_EOF
-          git -c core.quotepath=false diff --unified=0 --no-color --diff-filter=AM "${base_ref}...${head_ref}" | python3 "$scanner"
+          git -c core.quotepath=false diff -M --unified=0 --no-color --diff-filter=ACMR "${base_ref}...${head_ref}" | python3 "$scanner"
