@@ -278,7 +278,16 @@ jobs:
 independently of Go/deploy path filters so docs-only PRs are never skipped),
 with opt-out inputs `run-docs-check`, `require-readme`, `require-agents-md`,
 `require-telemetry-doc`, `require-doc-go`, and `docs-check-skip-paths`.
-Proof: `selftest/check-docs-check.sh` (wired as `docs-check` in `selftest.yml`).
+
+**Consumer migration note:** Because downstream callers pin reusable workflows
+by immutable 40-hex commit SHA, existing callers are unaffected until they bump
+their workflow pin. When bumping a repository that has not yet added root
+`AGENTS.md`, `docs/reference/telemetry.md`, or full `doc.go` coverage (or a
+pure fork/library-only repository), pass `require-agents-md: false`,
+`require-telemetry-doc: false`, `require-doc-go: false`, or
+`docs-check-skip-paths` until those files land; strict defaults (`all true`)
+are verified end-to-end by `selftest/check-docs-check.sh` (wired as
+`docs-check` in `selftest.yml`).
 
 ## Tracker-leak guard
 

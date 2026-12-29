@@ -434,6 +434,21 @@ EOF
 run_expect 0 "GREEN: dot-prefixed --skip-paths (.claude) and GFM footnotes pass" "$dot_skip" \
 	--skip-paths ".claude"
 
+# 8g. Symlink escaping repository root -> FAIL (pins realpath containment branch).
+sym_esc="$work/symlink-escape"
+make_valid_repo "$sym_esc"
+outside_target="$work/outside-secret.md"
+printf '# Outside\n' >"$outside_target"
+ln -s "$outside_target" "$sym_esc/docs/escape-target.md"
+printf '\nSee [escaped](docs/escape-target.md).\n' >>"$sym_esc/README.md"
+run_expect 1 "RED: relative link to symlink escaping repo root fails" "$sym_esc"
+if grep -Fq '[broken-link]' "$work/out"; then
+	ok "RED: symlink escape carries [broken-link] tag"
+else
+	bad "RED: symlink escape missing [broken-link] tag"
+	cat "$work/out"
+fi
+
 # 9. Dogfood: this repository (.github) passes with org-repo opt-outs.
 run_expect 0 "GREEN: eshu-hq/.github itself passes link and README checks" "." \
 	--no-agents-md --no-telemetry-doc --no-doc-go
