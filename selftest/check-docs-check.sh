@@ -419,6 +419,21 @@ else
 	cat "$work/out"
 fi
 
+# 8f. Dot-prefixed skip-paths (e.g. .claude) and GFM footnotes / prose labels -> PASS.
+dot_skip="$work/dot-skip-and-footnotes"
+make_valid_repo "$dot_skip"
+mkdir -p "$dot_skip/.claude/rules"
+printf '# Broken internal rule\n\nSee [missing](does-not-exist.md).\n' >"$dot_skip/.claude/rules/broken.md"
+cat >>"$dot_skip/README.md" <<'EOF'
+
+Footnote reference[^1] and prose below.
+
+[^1]: Footnote explanation with spaces that is not a relative link.
+[NOTE]: Not a link reference definition either.
+EOF
+run_expect 0 "GREEN: dot-prefixed --skip-paths (.claude) and GFM footnotes pass" "$dot_skip" \
+	--skip-paths ".claude"
+
 # 9. Dogfood: this repository (.github) passes with org-repo opt-outs.
 run_expect 0 "GREEN: eshu-hq/.github itself passes link and README checks" "." \
 	--no-agents-md --no-telemetry-doc --no-doc-go

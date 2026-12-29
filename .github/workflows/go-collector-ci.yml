@@ -4,7 +4,7 @@
 # Versioned by tag on eshu-hq/.github (v1, v2, v3, then semver); callers pin
 # the peeled commit SHA with a version comment, never the mutable tag.
 # Stable job names: lint, test, race, shell, image, boundary, govulncheck,
-# gosec, actionlint, ci-complete. Only ci-complete is ever required.
+# gosec, actionlint, docs-check, ci-complete. Only ci-complete is ever required.
 # v3 over v2 (eshu-hq/.github#10): workflow_call outputs expose every lane's
 # result (including govulncheck-result, gosec-result, and ci-complete-result)
 # via an always-succeeding lane-results job so callers can file or update
@@ -730,7 +730,7 @@ jobs:
           URI_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
           FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
           REF_LINK_DEF_RE = re.compile(
-              r"^[ ]{0,3}\[[^\]]+\]:[ \t]*(?:<([^>\n]+)>|([^\s]+))"
+              r"""^[ ]{0,3}\[(?!\^)[^\]]+\]:[ \t]*(?:<([^>\n]+)>|([^\s]+))(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$"""
           )
           ATX_HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$")
           SETEXT_UNDERLINE_RE = re.compile(r"^[ ]{0,3}(=+|-+)[ \t]*$")
@@ -770,14 +770,17 @@ jobs:
                       cleaned = item.strip().replace("\\", "/")
                       while cleaned.startswith("./"):
                           cleaned = cleaned[2:]
-                      cleaned = cleaned.rstrip("/")
+                      cleaned = cleaned.lstrip("/").rstrip("/")
                       if cleaned:
                           patterns.append(cleaned)
               return patterns
 
 
           def is_skipped(rel_path: str, patterns: list[str]) -> bool:
-              norm = rel_path.replace("\\", "/").lstrip("./").rstrip("/")
+              norm = rel_path.replace("\\", "/")
+              while norm.startswith("./"):
+                  norm = norm[2:]
+              norm = norm.lstrip("/").rstrip("/")
               if not norm or norm == ".":
                   return False
               for pat in patterns:
@@ -990,7 +993,11 @@ jobs:
                                   candidate = os.path.normpath(
                                       os.path.join(os.path.dirname(abs_file), path_part)
                                   )
-                              if not is_within_root(candidate, root_real) or not os.path.exists(candidate):
+                              if (
+                                  not is_within_root(candidate, root_real)
+                                  or not os.path.exists(candidate)
+                                  or not is_within_root(os.path.realpath(candidate), root_real)
+                              ):
                                   findings.append(
                                       (
                                           rel_file,
