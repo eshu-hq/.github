@@ -16,3 +16,6 @@ jobs:
     uses: ./.github/workflows/go-multi-module-ci.yml
     with:
       modules: '["selftest/modules/alpha", "selftest/modules/beta"]'
+      require-agents-md: false
+      require-telemetry-doc: false
+      require-doc-go: false

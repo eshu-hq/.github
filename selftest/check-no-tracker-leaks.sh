@@ -123,7 +123,10 @@ expect_red "arbiter verdict in Markdown" "docs/notes.md" "See arbiter verdict."
 expect_red "ruling aN in Markdown" "docs/notes.md" "Under ruling a12."
 expect_red "codex review in Markdown" "docs/notes.md" "Passed codex review."
 expect_red "No-Regression Evidence trailer in Markdown" "docs/notes.md" "No-Regression Evidence: none"
-expect_red "No-Observability-Change trailer in Markdown" "docs/notes.md" "No-Observability-Change: doc only"
+expect_red "No-Observability-Change trailer in non-allowlisted Markdown" "docs/notes.md" "No-Observability-Change: doc only"
+expect_red "No-Observability-Change trailer in non-ledger observability doc" "docs/internal/observability/runbook.md" "no-observability-change: doc only"
+expect_red "tracker leak still rejected in telemetry-coverage ledger" "docs/internal/observability/telemetry-coverage.md" "No-Observability-Change: doc only (see #1234)"
+expect_red "org-repo ref still rejected in telemetry-coverage ledger" "docs/internal/observability/telemetry-coverage-v2.md" "See eshu-hq/eshu#13290."
 
 # 4. RED cases — Go doc comments & inline comments.
 expect_red "Go doc comment with org-repo ref" "pkg/foo.go" "// See eshu-hq/eshu#1234 for context."
@@ -147,6 +150,8 @@ expect_green "adr/ allowed" "docs/adr/0001-init.md" "See issue #12"
 expect_green "ADR filename allowed" "docs/architecture/ADR-0009-eks.md" "codex review noted #45"
 expect_green "*_test.go allowed" "pkg/foo_test.go" "// Regression test for eshu-hq/eshu#1234"
 expect_green "testdata/ allowed" "pkg/testdata/sample.md" "No-Regression Evidence: fixture"
+expect_green "telemetry-coverage.md allows no-observability-change marker" "docs/internal/observability/telemetry-coverage.md" "no-observability-change: documentation-only update"
+expect_green "telemetry-coverage-*.md allows No-Observability-Change marker" "docs/internal/observability/telemetry-coverage-ledger.md" "No-Observability-Change: schema comment only"
 
 # 6. GREEN cases — Go non-comment code, //nolint, non-target files, URLs.
 expect_green "Go bare //nolint directive allowed" "pkg/foo.go" "x := f() //nolint:errcheck"

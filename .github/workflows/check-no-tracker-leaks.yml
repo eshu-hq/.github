@@ -111,6 +111,14 @@ jobs:
               ("short-issue-ref", re.compile(r"(?<!&)#\d{2,6}(?![0-9A-Za-z])")),
           )
 
+          RULE_ALLOWED_PATHS = {
+              # Telemetry coverage ledgers legitimately record `no-observability-change:`
+              # rationales for doc-only/non-runtime changes; other leak rules still apply.
+              "no-observability-trailer": (
+                  re.compile(r"(^|/)docs/internal/observability/telemetry-coverage[^/]*\.md$"),
+              ),
+          }
+
 
           def is_allowed_path(path: str) -> bool:
               if any(p.search(path) for p in ALLOWED_PATH_PATTERNS):
@@ -234,6 +242,8 @@ jobs:
                       check_text = extract_go_comment(content) if is_go else content
                       if check_text:
                           for rule, pattern in LEAK_RULES:
+                              if any(p.search(current_path) for p in RULE_ALLOWED_PATHS.get(rule, ())):
+                                  continue
                               target_text = (
                                   strip_css_hex_colors(check_text)
                                   if rule == "short-issue-ref" and not is_go

@@ -232,6 +232,54 @@ jobs:
       schema-ref: 495ec0002259b803b345587b56195fd5782e33f3
 ```
 
+## Documentation integrity check (`docs-check`)
+
+`scripts/docs-check.sh` and the self-contained reusable workflow
+`.github/workflows/docs-check.yml` verify repository documentation integrity
+and execute on **docs-only PRs as well as code PRs**:
+
+1. **Relative Markdown link integrity** — every local relative link
+   (`[text](path)` or reference link definition, stripping `#anchor` and
+   `?query`, ignoring URI schemes, `#fragment`, fenced code blocks, and inline
+   code spans) resolves to an existing file or directory inside the repository.
+2. **`doc.go` coverage** — every non-test Go package directory (excluding
+   `.git/`, `vendor/`, `node_modules/`, `testdata/`, and configured skip paths)
+   carries a non-empty `doc.go`.
+3. **Required repository docs** — root `README.md`, `AGENTS.md`, and
+   `docs/reference/telemetry.md` (each individually toggleable for pure forks,
+   library-only repos, or phased rollout).
+4. **`manifest.yaml` consistency** (when `manifest.yaml` exists) —
+   `telemetry.metricsPrefix` is non-empty lowercase `snake_case` ending with
+   `_`, and doc path + section heading pointers (such as
+   `README section "Operator signals"` or `docs/reference/telemetry.md#metrics`)
+   resolve to an existing file and heading.
+
+```bash
+bash scripts/docs-check.sh
+bash scripts/docs-check.sh --no-telemetry-doc --skip-paths selftest
+```
+
+Standalone reusable workflow invocation:
+
+```yaml
+jobs:
+  docs-check:
+    uses: eshu-hq/.github/.github/workflows/docs-check.yml@<peeled-SHA>
+    with:
+      require-readme: true
+      require-agents-md: true
+      require-telemetry-doc: true
+      require-doc-go: true
+      skip-paths: ''
+```
+
+`docs-check` is also wired default-on (`run-docs-check: true`) into
+`go-collector-ci.yml`, `go-multi-module-ci.yml`, and `deploy-ci.yml` (gated
+independently of Go/deploy path filters so docs-only PRs are never skipped),
+with opt-out inputs `run-docs-check`, `require-readme`, `require-agents-md`,
+`require-telemetry-doc`, `require-doc-go`, and `docs-check-skip-paths`.
+Proof: `selftest/check-docs-check.sh` (wired as `docs-check` in `selftest.yml`).
+
 ## Tracker-leak guard
 
 `scripts/check-no-tracker-leaks.sh` (and the self-contained reusable workflow
@@ -244,7 +292,11 @@ list.
 
 History and test paths are allowed: `CHANGELOG*.md`, `releases/`, `decisions/`,
 ADRs, bare `//nolint:...` directives with no tracker reference, `*_test.go`,
-and `testdata/`.
+and `testdata/`. Telemetry coverage ledgers matching
+`docs/internal/observability/telemetry-coverage*.md` are allowlisted
+specifically for the `no-observability-change` rationale trailer (other tracker
+and process leaks remain rejected in those files, and that trailer remains
+rejected in all other Markdown files and Go doc comments).
 
 ```bash
 bash scripts/check-no-tracker-leaks.sh --base origin/main --head HEAD
