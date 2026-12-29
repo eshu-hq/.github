@@ -2,6 +2,15 @@
 # Check newly added lines in Markdown files and Go doc comments for internal
 # tracker references and review-process shorthand.
 #
+# Allowed marker policy:
+#   - History and test paths skip all rules: CHANGELOG*.md, releases/,
+#     decisions/, adrs?/, adr[-_]*.md, *_test.go, testdata/.
+#   - Telemetry coverage ledgers (docs/internal/observability/telemetry-coverage*.md)
+#     are allowlisted specifically for the `no-observability-change:` marker
+#     (non-runtime / doc-only rationale entries). Other tracker/process leaks
+#     remain disallowed in those files, and `no-observability-change:` remains
+#     disallowed in all other Markdown files and Go doc comments.
+#
 # Usage:
 #   scripts/check-no-tracker-leaks.sh [--base REF] [--head REF]
 #   scripts/check-no-tracker-leaks.sh --range REVSPEC
@@ -25,7 +34,7 @@ head_ref="${HEAD_REF:-HEAD}"
 rev_range=""
 
 usage() {
-	sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -110,6 +119,14 @@ LEAK_RULES = (
     ("no-observability-trailer", re.compile(r"no-observability-change:", re.IGNORECASE)),
     ("short-issue-ref", re.compile(r"(?<!&)#\d{2,6}(?![0-9A-Za-z])")),
 )
+
+RULE_ALLOWED_PATHS = {
+    # Telemetry coverage ledgers legitimately record `no-observability-change:`
+    # rationales for doc-only/non-runtime changes; other leak rules still apply.
+    "no-observability-trailer": (
+        re.compile(r"(^|/)docs/internal/observability/telemetry-coverage[^/]*\.md$"),
+    ),
+}
 
 
 def is_allowed_path(path: str) -> bool:
@@ -234,6 +251,8 @@ def scan_diff(stream) -> list[tuple[str, int, str, str]]:
             check_text = extract_go_comment(content) if is_go else content
             if check_text:
                 for rule, pattern in LEAK_RULES:
+                    if any(p.search(current_path) for p in RULE_ALLOWED_PATHS.get(rule, ())):
+                        continue
                     target_text = (
                         strip_css_hex_colors(check_text)
                         if rule == "short-issue-ref" and not is_go

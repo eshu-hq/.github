@@ -25,6 +25,9 @@ jobs:
       run-manifests: false
       run-go: false
       run-role-grants-live: false
+      require-agents-md: false
+      require-telemetry-doc: false
+      require-doc-go: false
 
   verify-outputs:
     needs: [deploy]
@@ -39,6 +42,7 @@ jobs:
       MANIFESTS_RESULT: ${{ needs.deploy.outputs.manifests-result }}
       GO_RESULT: ${{ needs.deploy.outputs.go-result }}
       ROLE_GRANTS_LIVE_RESULT: ${{ needs.deploy.outputs.role-grants-live-result }}
+      DOCS_CHECK_RESULT: ${{ needs.deploy.outputs.docs-check-result }}
       CI_COMPLETE_RESULT: ${{ needs.deploy.outputs.ci-complete-result }}
     steps:
       - name: assert skip-all deploy outputs
@@ -50,6 +54,7 @@ jobs:
             "manifests-result:$MANIFESTS_RESULT:skipped" \
             "go-result:$GO_RESULT:skipped" \
             "role-grants-live-result:$ROLE_GRANTS_LIVE_RESULT:skipped" \
+            "docs-check-result:$DOCS_CHECK_RESULT:success" \
             "ci-complete-result:$CI_COMPLETE_RESULT:success"; do
             name="${pair%%:*}"
             rest="${pair#*:}"

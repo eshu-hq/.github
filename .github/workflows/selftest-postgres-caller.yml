@@ -33,6 +33,7 @@ jobs:
       run-govulncheck: false
       run-gosec: false
       run-actionlint: false
+      run-docs-check: false
       test-timeout: 8m
       race-test-timeout: 12m
       postgres-image: postgres:18

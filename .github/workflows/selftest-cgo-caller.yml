@@ -35,3 +35,4 @@ jobs:
       run-govulncheck: false
       run-gosec: false
       run-actionlint: false
+      run-docs-check: false

@@ -1,0 +1,26 @@
+# Live execution proof for docs-check (standalone reusable workflow): calls
+# ./.github/workflows/docs-check.yml against this repository with org-repo
+# opt-outs (README.md + relative Markdown links checked live).
+# contents:read alone must suffice (fork-safety: no secrets, no extra perms).
+name: selftest-docs-check-caller
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selftest-docs-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs-check:
+    uses: ./.github/workflows/docs-check.yml
+    with:
+      require-readme: true
+      require-agents-md: false
+      require-telemetry-doc: false
+      require-doc-go: false
