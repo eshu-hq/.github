@@ -2,6 +2,30 @@
 
 Shared reusable Go CI for Eshu collectors and `eshu-sdk` (versioned, pinned).
 
+This repository is the organization's shared-defaults home. It carries the
+[organization profile](profile/README.md) that GitHub shows for `eshu-hq`,
+the community-health defaults every repository inherits, the shared lint
+config, and the reusable CI workflows that collectors, the SDK, and the
+deploy repo call instead of copying lane bodies. For product documentation,
+start at [docs.geteshu.com](https://docs.geteshu.com/); for the org tour,
+read the [organization profile](profile/README.md).
+
+```mermaid
+flowchart TB
+  Repo["eshu-hq/.github (this repository)"]
+  Repo --> Defaults["Shared defaults: profile README, community-health files, issue and PR templates, lint config"]
+  Repo --> Single["go-collector-ci.yml: single-module Go CI"]
+  Repo --> Multi["go-multi-module-ci.yml: multi-module Go CI"]
+  Repo --> Deploy["deploy-ci.yml: deploy lane CI"]
+  Repo --> Guards["docs-check.yml and check-no-tracker-leaks.yml: doc and process guards"]
+  Repo --> Proof["selftest suites and live caller workflows prove every reusable lane"]
+  Single --> Callers["Caller repositories pin a peeled commit SHA and keep only path filters plus hooks"]
+  Multi --> Callers
+  Deploy --> Callers
+  Guards --> Callers
+  Defaults --> Org["Organization landing page, inherited community-health defaults, and shared lint config"]
+```
+
 - Reusable lanes: `.github/workflows/go-collector-ci.yml` (`workflow_call`).
 - Org lint config: `.golangci.yml` (golangci-lint v2.12.2; govet,
   staticcheck — subsumes gosimple in v2 — ineffassign, unused, errcheck;
