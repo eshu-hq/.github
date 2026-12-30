@@ -23,7 +23,7 @@ flowchart TB
   Multi --> Callers
   Deploy --> Callers
   Guards --> Callers
-  Defaults --> Org["Every eshu-hq repository without its own copy inherits the defaults"]
+  Defaults --> Org["Organization landing page, inherited community-health defaults, and shared lint config"]
 ```
 
 - Reusable lanes: `.github/workflows/go-collector-ci.yml` (`workflow_call`).

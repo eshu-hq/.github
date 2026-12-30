@@ -27,7 +27,7 @@ Ask things like:
 | --- | --- |
 | Read the full documentation | [docs.geteshu.com](https://docs.geteshu.com/) |
 | Try Eshu on a repo or a seeded demo | [Eshu README and Quickstart](https://github.com/eshu-hq/eshu#quickstart) |
-| Get a 5-minute overview (no install) | [Eshu for engineering leaders](https://github.com/eshu-hq/eshu/blob/main/docs/public/for-leaders.md) |
+| Understand the architecture (no install) | [Architecture overview](https://github.com/eshu-hq/eshu/blob/main/docs/public/architecture.md) |
 | Understand what Eshu is for, in plain English | [Why Eshu](https://github.com/eshu-hq/eshu/blob/main/docs/public/why-eshu.md) |
 | Look up a term | [Glossary](https://github.com/eshu-hq/eshu/blob/main/docs/public/glossary.md) |
 | Find which repo owns what | [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md) |
@@ -76,9 +76,9 @@ the data model, and every release decision. Quality is enforced by CI checks
 and review gates: golden corpora, independent cross-provider review,
 regression tests before bug fixes, accuracy before speed, no silent fallbacks,
 and checks that cannot be bypassed. Read how that works in
-[How Eshu proves itself](https://github.com/eshu-hq/eshu/blob/main/docs/public/concepts/how-eshu-proves-itself.md),
+[IFA Conformance Platform](https://github.com/eshu-hq/eshu/blob/main/docs/public/concepts/ifa-conformance-platform.md),
 [CONTRIBUTING](https://github.com/eshu-hq/eshu/blob/main/CONTRIBUTING.md), and
-[Code with agents](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/coding-with-agents.md).
+[eshu-agent-kit](https://github.com/eshu-hq/eshu-agent-kit).
 
 ## Ecosystem
 
@@ -154,7 +154,7 @@ Experimental, outside those 21 optional collectors:
 | [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) | Shared Go contracts for building your own collector or client |
 | [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) | Helm chart for shared and production deployments, Docker Compose for local evaluation, and GitOps examples |
 | [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) | End-to-end tests that exercise the whole platform together |
-| [eshu-website](https://github.com/eshu-hq/eshu-website) | The public product site and documentation source |
+| [eshu-website](https://github.com/eshu-hq/eshu-website) | The public marketing website (`geteshu.com`) |
 | [eshu-agent-kit](https://github.com/eshu-hq/eshu-agent-kit) | Shared skills, rules, and hooks for working on Eshu with AI agents |
 | [.github](https://github.com/eshu-hq/.github) | Organization defaults, reusable Go CI, and shared lint config |
 
