@@ -1,0 +1,14 @@
+# Default ownership for everything in this repository.
+* @linuxdynasty
+
+# Reusable CI workflows and their selftest callers.
+.github/workflows/ @linuxdynasty
+
+# Guard scripts that the reusable workflows embed and run.
+scripts/ @linuxdynasty
+
+# Organization profile shown on the eshu-hq landing page.
+profile/ @linuxdynasty
+
+# Fixtures and proof scripts for the reusable workflows.
+selftest/ @linuxdynasty

@@ -25,6 +25,7 @@ Ask things like:
 
 | If you want to... | Go to |
 | --- | --- |
+| Read the full documentation | [docs.geteshu.com](https://docs.geteshu.com/) |
 | Try Eshu on a repo or a seeded demo | [Eshu README and Quickstart](https://github.com/eshu-hq/eshu#quickstart) |
 | Get a 5-minute overview (no install) | [Eshu for engineering leaders](https://github.com/eshu-hq/eshu/blob/main/docs/public/for-leaders.md) |
 | Understand what Eshu is for, in plain English | [Why Eshu](https://github.com/eshu-hq/eshu/blob/main/docs/public/why-eshu.md) |
@@ -95,42 +96,65 @@ is the full, always-current list. This is the short tour.
 | [eshu-webhook](https://github.com/eshu-hq/eshu-webhook) | Takes in and verifies webhooks when something changes |
 | [eshu-scanner-worker](https://github.com/eshu-hq/eshu-scanner-worker) | Runs security scanners and emits what they find as facts |
 
-### Query and AI interfaces
+### Local, CLI, query, and AI interfaces
 
 `eshu-api` reads PostgreSQL and Neo4j directly. `eshu-mcp`, `eshu-cli`, and
 [`eshu-console`](https://github.com/eshu-hq/eshu-console) all query `eshu-api`.
+
+Three boundaries are worth stating plainly, because the names sound similar:
+
+- **`eshu-cli`** is the standalone command-line client for hosted and local
+  workflows: `query`, `demo`, `first-run`, `mcp`, `eshu local mcp`,
+  `docs verify`, and `vuln-scan`.
+- **`eshu-admin`**, built from core `eshu` at `go/cmd/eshu-admin`, handles
+  operator, cluster, graph, and storage administration. It ships alongside
+  the core `eshu` service binaries (`bootstrap-index`,
+  `bootstrap-data-plane`, `ingester`, `reducer`, `derived-planner`,
+  `collector-component-extension`, and `admin-status`). Core `eshu` does not
+  ship a `./cmd/eshu` or `./cmd/core-api` binary.
+- **`eshu-local`** is the standalone zero-Docker local indexer: it builds a
+  SQLite code graph on one machine and serves it over stdio MCP for
+  single-machine and coding-agent workflows. `eshu-cli` exposes the same
+  engine through `eshu local mcp`.
 
 | Repository | What it does |
 | --- | --- |
 | [eshu-api](https://github.com/eshu-hq/eshu-api) | The HTTP API: authentication, versioned routes, and read models over the graph |
 | [eshu-console](https://github.com/eshu-hq/eshu-console) | The Eshu Console web app for exploring the graph, findings, and capability matrix over `eshu-api` |
 | [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) | The MCP server that gives AI assistants read-only Eshu tools |
-| [eshu-cli](https://github.com/eshu-hq/eshu-cli) | Standalone command-line client with full query, `demo`, `first-run`, `mcp`, `docs verify`, and `vuln-scan` parity (core `eshu` keeps `admin`, `graph`, `watch`, and component commands) |
+| [eshu-cli](https://github.com/eshu-hq/eshu-cli) | Standalone command-line client for hosted and local workflows: `query`, `demo`, `first-run`, `mcp`, `eshu local mcp`, `docs verify`, and `vuln-scan` |
+| [eshu-local](https://github.com/eshu-hq/eshu-local) | Standalone zero-Docker local SQLite code-graph indexer and stdio MCP engine for single-machine and coding-agent workflows |
 | [eshu-extension-host](https://github.com/eshu-hq/eshu-extension-host) | Runs approved extension collectors safely |
 | [eshu-automations](https://github.com/eshu-hq/eshu-automations) | Security automations, webhook sinks, and a Slack bot built on Eshu's read-only APIs |
 
-### 19 optional read-only collectors
+### Collectors: 23 in total
 
 Each collector observes one outside system and emits facts; Eshu links them
-into the graph. Collectors never write to the systems they read. Optional
-collectors stay off until you enable them and add credentials.
+into the graph. Collectors never write to the systems they read. The count
+breaks down three ways: 1 core Git collector (`eshu-collector-git`, listed
+under Core platform above), 21 optional read-only collectors below, and 1
+experimental collector after the table. That makes 23 collectors in total.
+Optional collectors stay off until you enable them and add credentials.
 
 | Area | Collectors |
 | --- | --- |
-| Cloud and infrastructure | [AWS](https://github.com/eshu-hq/eshu-collector-aws-cloud) · [Azure](https://github.com/eshu-hq/eshu-collector-azure-cloud) · [Google Cloud](https://github.com/eshu-hq/eshu-collector-gcp-cloud) · [Kubernetes](https://github.com/eshu-hq/eshu-collector-kubernetes-live) · [Terraform state](https://github.com/eshu-hq/eshu-collector-terraform-state) · [Vault](https://github.com/eshu-hq/eshu-collector-vault-live) |
-| Security and supply chain | [OCI registry](https://github.com/eshu-hq/eshu-collector-oci-registry) · [Package registry](https://github.com/eshu-hq/eshu-collector-package-registry) · [SBOM and attestation](https://github.com/eshu-hq/eshu-collector-sbom-attestation) · [Security alerts](https://github.com/eshu-hq/eshu-collector-security-alerts) · [Vulnerability intelligence](https://github.com/eshu-hq/eshu-collector-vulnerability-intelligence) |
-| Delivery and operations | [CI/CD runs](https://github.com/eshu-hq/eshu-collector-cicd-run) · [Jira](https://github.com/eshu-hq/eshu-collector-jira) · [Confluence](https://github.com/eshu-hq/eshu-collector-confluence) · [PagerDuty](https://github.com/eshu-hq/eshu-collector-pagerduty) |
-| Observability | [Grafana](https://github.com/eshu-hq/eshu-collector-grafana) · [Prometheus and Mimir](https://github.com/eshu-hq/eshu-collector-prometheus-mimir) · [Loki](https://github.com/eshu-hq/eshu-collector-loki) · [Tempo](https://github.com/eshu-hq/eshu-collector-tempo) |
+| Cloud and infrastructure (6) | [AWS](https://github.com/eshu-hq/eshu-collector-aws-cloud) · [Azure](https://github.com/eshu-hq/eshu-collector-azure-cloud) · [Google Cloud](https://github.com/eshu-hq/eshu-collector-gcp-cloud) · [Kubernetes](https://github.com/eshu-hq/eshu-collector-kubernetes-live) · [Terraform state](https://github.com/eshu-hq/eshu-collector-terraform-state) · [Vault](https://github.com/eshu-hq/eshu-collector-vault-live) |
+| Security and supply chain (5) | [OCI registry](https://github.com/eshu-hq/eshu-collector-oci-registry) · [Package registry](https://github.com/eshu-hq/eshu-collector-package-registry) · [SBOM and attestation](https://github.com/eshu-hq/eshu-collector-sbom-attestation) · [Security alerts](https://github.com/eshu-hq/eshu-collector-security-alerts) · [Vulnerability intelligence](https://github.com/eshu-hq/eshu-collector-vulnerability-intelligence) |
+| Delivery, knowledge, and operations (6) | [CI/CD runs](https://github.com/eshu-hq/eshu-collector-cicd-run) · [Jira](https://github.com/eshu-hq/eshu-collector-jira) · [Confluence](https://github.com/eshu-hq/eshu-collector-confluence) · [PagerDuty](https://github.com/eshu-hq/eshu-collector-pagerduty) · [Document import](https://github.com/eshu-hq/eshu-collector-document-import) · [Media import](https://github.com/eshu-hq/eshu-collector-media-import) |
+| Observability (4) | [Grafana](https://github.com/eshu-hq/eshu-collector-grafana) · [Prometheus and Mimir](https://github.com/eshu-hq/eshu-collector-prometheus-mimir) · [Loki](https://github.com/eshu-hq/eshu-collector-loki) · [Tempo](https://github.com/eshu-hq/eshu-collector-tempo) |
 
-Experimental, outside those 19: [Cloudflare](https://github.com/eshu-hq/eshu-collector-cloudflare)
+Experimental, outside those 21 optional collectors:
+[Cloudflare](https://github.com/eshu-hq/eshu-collector-cloudflare)
 (`eshu-collector-cloudflare`). Expect it to change.
 
-### SDK, deployment, and experimental
+### SDK, deployment, site, testing, and org tooling
 
 | Repository | What it does |
 | --- | --- |
 | [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) | Shared Go contracts for building your own collector or client |
 | [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) | Helm chart for shared and production deployments, Docker Compose for local evaluation, and GitOps examples |
+| [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) | End-to-end tests that exercise the whole platform together |
+| [eshu-website](https://github.com/eshu-hq/eshu-website) | The public product site and documentation source |
 | [eshu-agent-kit](https://github.com/eshu-hq/eshu-agent-kit) | Shared skills, rules, and hooks for working on Eshu with AI agents |
 | [.github](https://github.com/eshu-hq/.github) | Organization defaults, reusable Go CI, and shared lint config |
 
