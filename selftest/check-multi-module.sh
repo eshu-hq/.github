@@ -215,7 +215,7 @@ fi
 # job-level emptiness guard (10b) picks the skip mechanism, not the lanes.)
 for lane in "lint:lint" "test:test" "race:race" "vuln:govulncheck" "sec:gosec"; do
   out="${lane%%:*}"; job="${lane##*:}"
-  block="$(awk -v job="^  $job:" '$0 ~ job{injob=1; next} injob && /^  (changes|lint|test|race|generate-check|shell|govulncheck|gosec|consumer-compat|actionlint|ci-complete):/{exit} injob' "$WF")"
+  block="$(awk -v job="^  $job:" '$0 ~ job{injob=1; next} injob && /^  (changes|lint|test|race|generate-check|shell|govulncheck|gosec|consumer-compat|actionlint|docs-check|public-hygiene|ci-complete):/{exit} injob' "$WF")"
   if grep -q "fromJSON(needs.changes.outputs.$out)" <<< "$block"; then
     pass "$job matrix expands from changes.$out"
   else
@@ -235,13 +235,31 @@ fi
 # Each guard must name exactly the changes output its matrix expands from.)
 for lane in "lint:lint" "test:test" "race:race" "vuln:govulncheck" "sec:gosec"; do
   out="${lane%%:*}"; job="${lane##*:}"
-  block="$(awk -v job="^  $job:" '$0 ~ job{injob=1; next} injob && /^  (changes|lint|test|race|generate-check|shell|govulncheck|gosec|consumer-compat|actionlint|ci-complete):/{exit} injob' "$WF")"
+  block="$(awk -v job="^  $job:" '$0 ~ job{injob=1; next} injob && /^  (changes|lint|test|race|generate-check|shell|govulncheck|gosec|consumer-compat|actionlint|docs-check|public-hygiene|ci-complete):/{exit} injob' "$WF")"
   if grep -q "if: needs.changes.outputs.$out != '\[\]'" <<< "$block"; then
     pass "$job skips by condition on empty changes.$out"
   else
     fail "$job lacks a job-level if on changes.$out (empty matrix reads as failure)"
   fi
 done
+
+# --- 10c. public-hygiene lane is wired default-on and runs on docs-only PRs. ---
+if grep -Eq '^      run-public-hygiene:' "$WF" && grep -Eq '^      public-hygiene-skip-paths:' "$WF"; then
+  pass "public-hygiene inputs declared"
+else
+  fail "public-hygiene inputs missing"
+fi
+ph_block="$(awk '/^  public-hygiene:/{injob=1; next} injob && /^  [a-z-]+:/{exit} injob' "$WF")"
+if grep -Eq '^    if: inputs\.run-public-hygiene$' <<< "$ph_block" && ! grep -Eq '^    needs:' <<< "$ph_block"; then
+  pass "public-hygiene runs independently of changes classifier"
+else
+  fail "public-hygiene missing direct inputs.run-public-hygiene gate or unexpectedly depends on changes"
+fi
+if grep -Eq 'needs: .*public-hygiene' "$WF"; then
+  pass "ci-complete needs public-hygiene"
+else
+  fail "ci-complete missing public-hygiene in needs"
+fi
 
 # --- 11b. Every action pin is 40-hex and recorded-verified (no dead pins). ---
 # (guards the .github#3 class: a dead/truncated SHA must fail shape, not CI;

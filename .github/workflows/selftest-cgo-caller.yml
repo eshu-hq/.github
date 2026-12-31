@@ -36,3 +36,4 @@ jobs:
       run-gosec: false
       run-actionlint: false
       run-docs-check: false
+      run-public-hygiene: false
