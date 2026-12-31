@@ -27,11 +27,31 @@ Report privately through GitHub Private Vulnerability Reporting:
 Include the impact, reproduction steps, affected components, and any
 suggested mitigation.
 
-We aim to acknowledge reports promptly and coordinate disclosure after a
-fix is available.
+## Response SLAs
+
+We track every private vulnerability report against the following target
+response times:
+
+| Milestone | Target SLA |
+| --- | --- |
+| Initial acknowledgement | Within 2 business days |
+| Triage and initial severity assessment | Within 5 business days |
+| Status updates while remediation is active | At least every 7 business days |
+
+Remediation and coordinated disclosure timelines depend on severity and
+complexity:
+
+- **Critical and High severity:** Prioritized for an expedited patch release
+  (target within 14-30 days of triage confirmation).
+- **Moderate and Low severity:** Scheduled for the next regular release cycle
+  (target within 60-90 days of triage confirmation).
+- **Coordinated disclosure:** Public advisories are published after a fix is
+  released, or after a mutually agreed 90-day disclosure window from triage
+  confirmation if remediation takes longer.
 
 ## Disclosure Guidelines
 
-- Do not publicly disclose an issue before a fix is released.
+- Do not publicly disclose an issue before a fix is released or the agreed
+  disclosure window expires.
 - Avoid testing in ways that could harm users, systems, or data.
 - Report in good faith with enough detail to reproduce the issue.

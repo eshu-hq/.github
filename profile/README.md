@@ -4,7 +4,7 @@
 this, who owns it, and how do we know?" across your code, infrastructure,
 docs, and incidents, with the evidence attached.**
 
-> **Status:** Eshu is pre-release software. Pin release and chart versions and
+> **Status:** Eshu is early 0.x software (pre-1.0). Pin release and chart versions and
 > check [Maturity at a glance](https://github.com/eshu-hq/eshu#maturity-at-a-glance)
 > before deploying.
 
@@ -35,7 +35,7 @@ Ask things like:
 | Run it for your team | [`eshu-deploy`](https://github.com/eshu-hq/eshu-deploy) |
 
 **Compose or Helm?** Use Docker Compose for local evaluation on a laptop. Use
-the Helm chart for shared team and production deployments. Both live in
+the Helm chart for shared team and pilot cluster deployments. Both live in
 [`eshu-deploy`](https://github.com/eshu-hq/eshu-deploy). Neo4j is the
 supported graph backend for deployed installs, alongside PostgreSQL.
 
@@ -109,9 +109,9 @@ Three boundaries are worth stating plainly, because the names sound similar:
 - **`eshu-admin`**, built from core `eshu` at `go/cmd/eshu-admin`, handles
   operator, cluster, graph, and storage administration. It ships alongside
   the core `eshu` service binaries (`bootstrap-index`,
-  `bootstrap-data-plane`, `ingester`, `reducer`, `derived-planner`,
-  `collector-component-extension`, and `admin-status`). Core `eshu` does not
-  ship a `./cmd/eshu` or `./cmd/core-api` binary.
+  `bootstrap-data-plane`, `ingester`, `reducer`, `derived-planner`, and
+  `collector-component-extension`). Core `eshu` does not ship a `./cmd/eshu`
+  or `./cmd/core-api` binary.
 - **`eshu-local`** is the standalone zero-Docker local indexer: it builds a
   SQLite code graph on one machine and serves it over stdio MCP for
   single-machine and coding-agent workflows. `eshu-cli` exposes the same
@@ -152,7 +152,7 @@ Experimental, outside those 21 optional collectors:
 | Repository | What it does |
 | --- | --- |
 | [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) | Shared Go contracts for building your own collector or client |
-| [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) | Helm chart for shared and production deployments, Docker Compose for local evaluation, and GitOps examples |
+| [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) | Helm chart for shared team and pilot cluster deployments, Docker Compose for local evaluation, and GitOps examples |
 | [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) | End-to-end tests that exercise the whole platform together |
 | [eshu-website](https://github.com/eshu-hq/eshu-website) | The public marketing website (`geteshu.com`) |
 | [eshu-agent-kit](https://github.com/eshu-hq/eshu-agent-kit) | Shared skills, rules, and hooks for working on Eshu with AI agents |
