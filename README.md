@@ -17,7 +17,7 @@ flowchart TB
   Repo --> Single["go-collector-ci.yml: single-module Go CI"]
   Repo --> Multi["go-multi-module-ci.yml: multi-module Go CI"]
   Repo --> Deploy["deploy-ci.yml: deploy lane CI"]
-  Repo --> Guards["docs-check.yml and check-no-tracker-leaks.yml: doc and process guards"]
+  Repo --> Guards["docs-check.yml, public-hygiene.yml, and check-no-tracker-leaks.yml: doc and hygiene guards"]
   Repo --> Proof["selftest suites and live caller workflows prove every reusable lane"]
   Single --> Callers["Caller repositories pin a peeled commit SHA and keep only path filters plus hooks"]
   Multi --> Callers
@@ -31,7 +31,8 @@ flowchart TB
   staticcheck — subsumes gosimple in v2 — ineffassign, unused, errcheck;
   formatter gofumpt).
 - Stable job names (frozen): `lint`, `test`, `race`, `shell`, `image`,
-  `boundary`, `govulncheck`, `gosec`, `actionlint`, `ci-complete`.
+  `boundary`, `conformance`, `govulncheck`, `gosec`, `actionlint`,
+  `docs-check`, `public-hygiene`, `ci-complete`.
   Only `ci-complete` is required.
 - Rules: whole-repo lint to zero, no baselines; one exclusion = one reason +
   one linked issue; `COVERAGE_FLOOR` only rises; 500-line cap via `wc -l`.
@@ -54,11 +55,12 @@ names unchanged):
 
 - **Caller-observable per-lane results (`workflow_call.outputs`)**:
   `go-collector-ci.yml` exports `lint-result`, `test-result`, `race-result`,
-  `shell-result`, `image-result`, `boundary-result`, `govulncheck-result`,
-  `gosec-result`, `actionlint-result`, and `ci-complete-result` via an
-  always-succeeding `lane-results` job (depends on `ci-complete` so it never
-  delays the required `ci-complete` check). Because `lane-results` exits 0
-  even when a scan lane and `ci-complete` fail, a caller's scheduled job can
+  `shell-result`, `image-result`, `boundary-result`, `conformance-result`,
+  `govulncheck-result`, `gosec-result`, `actionlint-result`,
+  `docs-check-result`, `public-hygiene-result`, and `ci-complete-result` via
+  an always-succeeding `lane-results` job (depends on `ci-complete` so it
+  never delays the required `ci-complete` check). Because `lane-results` exits
+  0 even when a scan lane and `ci-complete` fail, a caller's scheduled job can
   file or update per-scan findings issues with no inline scan bodies:
 
 ```yaml
@@ -110,6 +112,14 @@ jobs:
   `contents: read` (or `{}`), so read-only callers that keep `upload-sarif`
   at `false` pass workflow validation without granting `security-events:
   write`.
+- **Optional SDK conformance gate (`conformance`)**: boolean input
+  `run-conformance` (default `true`, set by caller path filters for Go and
+  fixture changes) plus string input `conformance-command` (default empty,
+  which skips the lane). When both are set, the `conformance` job checks out
+  the repository, sets up Go via `go-version-file`, passes `cgo-cflags` as
+  `CGO_CFLAGS`, and runs `conformance-command` in `working-directory` with a
+  10-minute timeout and `contents: read` permissions. Its outcome is wired
+  into `ci-complete`, `lane-results`, and `workflow_call.outputs.conformance-result`.
 - **Minor v1/in-repo deltas (`git diff --check`, coverage summary)**:
   - `git diff --check`: `lint` already enforces `golangci-lint fmt --diff`
     and `go mod tidy -diff` for Go code; repos that also want whitespace
@@ -312,6 +322,50 @@ pure fork/library-only repository), pass `require-agents-md: false`,
 `docs-check-skip-paths` until those files land; strict defaults (`all true`)
 are verified end-to-end by `selftest/check-docs-check.sh` (wired as
 `docs-check` in `selftest.yml`).
+
+## Public-surface hygiene check (`public-hygiene`)
+
+`scripts/public-hygiene.sh` and the self-contained reusable workflow
+`.github/workflows/public-hygiene.yml` scan public-facing repository surfaces
+and execute on **docs-only PRs as well as code PRs**.
+
+- **Scanned paths:** `README.md` (and any nested `README.md`),
+  `docs/public/**`, `docs/dashboards/**`, and `.github/workflows/**`.
+- **Exempt paths:** `CHANGELOG*.md` (case-insensitive), `releases/**` and
+  `**/releases/**`, `RELEASE_NOTES*.md` and `*release-notes*`
+  (case-insensitive), `.git/**`, `vendor/**`, `node_modules/**`,
+  `testdata/**`, binary files, and any comma- or newline-separated
+  prefixes/globs passed in `PUBLIC_HYGIENE_SKIP_PATHS` (or `skip-paths` /
+  `public-hygiene-skip-paths`).
+- **What fails closed:** cryptic internal sprint/epic codes, internal phase
+  or gate terminology, raw 3-to-5-digit issue or pull request numbers
+  (while stripping CSS, SVG, and dashboard JSON hex colors in color/style
+  contexts so styling tokens do not false-positive), and internal AI-session
+  shorthand or review trailers.
+
+```bash
+bash scripts/public-hygiene.sh
+bash scripts/public-hygiene.sh --skip-paths docs/public/archive
+```
+
+Standalone reusable workflow invocation:
+
+```yaml
+jobs:
+  public-hygiene:
+    uses: eshu-hq/.github/.github/workflows/public-hygiene.yml@<peeled-SHA>
+    with:
+      skip-paths: ''
+```
+
+`public-hygiene` is also wired default-on (`run-public-hygiene: true`) into
+both `go-collector-ci.yml` and `go-multi-module-ci.yml` (gated independently
+of Go path filters so docs-only PRs are never skipped), with opt-out inputs
+`run-public-hygiene` and `public-hygiene-skip-paths`. In
+`go-collector-ci.yml`, its outcome is exported as
+`workflow_call.outputs.public-hygiene-result`. Proof:
+`selftest/check-public-hygiene.sh` (wired as `public-hygiene` in
+`selftest.yml`) and `selftest-public-hygiene-caller.yml`.
 
 ## Tracker-leak guard
 

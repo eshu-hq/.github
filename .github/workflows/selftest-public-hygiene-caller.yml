@@ -1,0 +1,20 @@
+# Live execution proof for public-hygiene (standalone reusable workflow): calls
+# ./.github/workflows/public-hygiene.yml against this repository.
+# contents:read alone must suffice (fork-safety: no secrets, no extra perms).
+name: selftest-public-hygiene-caller
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selftest-public-hygiene-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-hygiene:
+    uses: ./.github/workflows/public-hygiene.yml

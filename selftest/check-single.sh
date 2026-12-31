@@ -48,6 +48,10 @@ check "run-gosec input" "^      run-gosec:"
 check "run-actionlint input" "^      run-actionlint:"
 check "run-boundary input" "^      run-boundary:"
 check "boundary-command input" "^      boundary-command:"
+check "run-conformance input" "^      run-conformance:"
+check "conformance-command input" "^      conformance-command:"
+check "run-public-hygiene input" "^      run-public-hygiene:"
+check "public-hygiene-skip-paths input" "^      public-hygiene-skip-paths:"
 check "image-tag input" "^      image-tag:"
 check "image-context input" "^      image-context:"
 check "image-command input" "^      image-command:"
@@ -111,15 +115,17 @@ else
 fi
 
 # Every non-gosec job pins least-privilege permissions.
-for job in lint test race shell image boundary govulncheck actionlint; do
+for job in lint test race shell image boundary conformance govulncheck actionlint docs-check public-hygiene; do
 	check_in_job "$job job declares contents: read" "$job" '^      contents: read$'
 done
 for job in ci-complete lane-results; do
 	check_in_job "$job job declares empty permissions" "$job" '^    permissions: [{][}]$'
 done
 
-# boundary + actionlint lanes exist and gate.
+# boundary, conformance, public-hygiene, and actionlint lanes exist and gate.
 check "boundary job" '^  boundary:'
+check "conformance job" '^  conformance:'
+check "public-hygiene job" '^  public-hygiene:'
 check "actionlint job" '^  actionlint:'
 check "actionlint sha256 gate" 'sha256sum -c'
 
@@ -130,9 +136,11 @@ check_in_job "race gated on run-race" "race" 'if: inputs\.run-race'
 check_in_job "shell gated on run-shell" "shell" 'if: inputs\.run-shell'
 check_in_job "image gated on run-image" "image" 'if: inputs\.run-image'
 check_in_job "boundary gated on hook" "boundary" "if: inputs\.run-boundary && inputs\.boundary-command != ''"
+check_in_job "conformance gated on hook" "conformance" "if: inputs\.run-conformance && inputs\.conformance-command != ''"
 check_in_job "govulncheck gated on run-govulncheck" "govulncheck" 'if: inputs\.run-govulncheck'
 check_in_job "gosec gated on run-gosec" "gosec" 'if: inputs\.run-gosec'
 check_in_job "actionlint gated on run-actionlint" "actionlint" 'if: inputs\.run-actionlint'
+check_in_job "public-hygiene gated on run-public-hygiene" "public-hygiene" '^    if: inputs\.run-public-hygiene$'
 
 # image hooks.
 check "image tag plumbing" 'inputs.image-tag'
@@ -142,7 +150,9 @@ check "image command hook" 'inputs.image-command'
 # Timeout parity, anchored per job: a per-lane regression must fail.
 check_in_job "lint timeout 15" "lint" 'timeout-minutes: 15'
 check_in_job "image timeout 15" "image" 'timeout-minutes: 15'
+check_in_job "conformance timeout 10" "conformance" 'timeout-minutes: 10'
 check_in_job "gosec timeout 30" "gosec" 'timeout-minutes: 30'
+check_in_job "public-hygiene timeout 5" "public-hygiene" 'timeout-minutes: 5'
 
 # v7 action pins throughout; old pins gone.
 check "checkout v7 pin" 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -155,17 +165,18 @@ check_absent "old upload-artifact pin gone" 'actions/upload-artifact@ea165f8d65b
 check_absent "old shellcheck pin gone" 'action-shellcheck@00b27aa7cb85167568cb48a3838b75f4265f2bca'
 
 # ci-complete covers the new lanes.
-check "ci-complete needs boundary" 'boundary, govulncheck, gosec, actionlint'
+check "ci-complete needs boundary, conformance, docs-check, public-hygiene" 'boundary, conformance, govulncheck, gosec, actionlint, docs-check, public-hygiene'
 
 # v3 caller-observable per-lane outputs via always-succeeding lane-results job.
 check "workflow_call outputs block" '^    outputs:$'
-for out in lint-result test-result race-result shell-result image-result boundary-result govulncheck-result gosec-result actionlint-result ci-complete-result; do
+for out in lint-result test-result race-result shell-result image-result boundary-result conformance-result govulncheck-result gosec-result actionlint-result docs-check-result public-hygiene-result ci-complete-result; do
 	check "workflow_call output $out" "^      $out:"
 	check "workflow_call output $out wired to lane-results" 'value: [$][{][{] jobs[.]lane-results[.]outputs[.]'"$out"' [}][}]'
 done
 check "lane-results job exists" '^  lane-results:$'
 check_in_job "lane-results always runs" "lane-results" '^    if: always[(][)]$'
-check_in_job "lane-results needs all lanes and ci-complete" "lane-results" 'boundary, govulncheck, gosec, actionlint, ci-complete'
+check_in_job "lane-results needs all lanes and ci-complete" "lane-results" 'boundary, conformance, govulncheck, gosec, actionlint, ci-complete'
+check_in_job "lane-results needs docs-check and public-hygiene" "lane-results" 'docs-check, public-hygiene,'
 
 # Replay the real lane-results Python publisher against a RED payload where
 # govulncheck, gosec, and ci-complete failed and shell was skipped.
@@ -173,9 +184,12 @@ lr_work="$(mktemp -d)"
 trap 'rm -rf "$lr_work"' EXIT
 sed -n "/<<'LANE_RESULTS_EOF'/,/^ *LANE_RESULTS_EOF\$/p" "$wf" | sed '1d;$d' | sed 's/^          //' > "$lr_work/pub.py"
 if [ -s "$lr_work/pub.py" ] && \
-	NEEDS_JSON='{"lint":{"result":"success"},"test":{"result":"success"},"race":{"result":"success"},"shell":{"result":"skipped"},"image":{"result":"skipped"},"boundary":{"result":"success"},"govulncheck":{"result":"failure"},"gosec":{"result":"failure"},"actionlint":{"result":"success"},"ci-complete":{"result":"failure"}}' \
+	NEEDS_JSON='{"lint":{"result":"success"},"test":{"result":"success"},"race":{"result":"success"},"shell":{"result":"skipped"},"image":{"result":"skipped"},"boundary":{"result":"success"},"conformance":{"result":"success"},"govulncheck":{"result":"failure"},"gosec":{"result":"failure"},"actionlint":{"result":"success"},"docs-check":{"result":"success"},"public-hygiene":{"result":"success"},"ci-complete":{"result":"failure"}}' \
 	GITHUB_OUTPUT="$lr_work/out.env" \
 	python3 "$lr_work/pub.py" >/dev/null && \
+	grep -Fxq "conformance-result=success" "$lr_work/out.env" && \
+	grep -Fxq "public-hygiene-result=success" "$lr_work/out.env" && \
+	grep -Fxq "docs-check-result=success" "$lr_work/out.env" && \
 	grep -Fxq "govulncheck-result=failure" "$lr_work/out.env" && \
 	grep -Fxq "gosec-result=failure" "$lr_work/out.env" && \
 	grep -Fxq "ci-complete-result=failure" "$lr_work/out.env" && \
@@ -221,6 +235,7 @@ check_in_job "race receives cgo-cflags" "race" 'CGO_CFLAGS: [$][{][{] inputs[.]c
 check_in_job "govulncheck receives cgo-cflags" "govulncheck" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
 check_in_job "gosec receives cgo-cflags" "gosec" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
 check_in_job "boundary receives cgo-cflags" "boundary" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
+check_in_job "conformance receives cgo-cflags" "conformance" 'CGO_CFLAGS: [$][{][{] inputs[.]cgo-cflags [}][}]'
 # Inputs reach the shell only through env: (no interpolation into script text).
 stray=$(grep -E 'inputs\.cgo-cflags' "$wf" | grep -Ev "CGO_CFLAGS: " || true)
 if [ -z "$stray" ]; then
