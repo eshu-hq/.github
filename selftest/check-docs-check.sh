@@ -637,6 +637,24 @@ EOF
 run_expect 0 "GREEN: inline backtick <!-- before fenced block does not hide real section" \
 	"$sd_inline_comment_valid" --require-shared-deps-section
 
+# Fenced unclosed HTML comment before a real Shared Dependencies section + trailing comment -> GREEN.
+sd_fenced_unclosed_comment="$work/shared-deps-fenced-unclosed-comment"
+make_valid_repo "$sd_fenced_unclosed_comment"
+cat >>"$sd_fenced_unclosed_comment/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+```html
+<!-- example unclosed comment inside fence
+```
+
+Use `github.com/eshu-hq/eshu-sdk/collector`.
+
+<!-- closed later -->
+EOF
+run_expect 0 "GREEN: fenced unclosed HTML comment does not swallow later eshu-sdk reference" \
+	"$sd_fenced_unclosed_comment" --require-shared-deps-section
+
 # Setext headings: sibling setext heading closes section; valid setext heading passes.
 sd_setext_leak="$work/shared-deps-setext-leak"
 make_valid_repo "$sd_setext_leak"

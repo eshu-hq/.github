@@ -718,7 +718,6 @@ jobs:
 
 
           SHARED_DEP_REF_RE = re.compile(r"(?<![A-Za-z0-9_-])(?:eshu-sdk|eshu-parser)(?![A-Za-z0-9_-])")
-          HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
           def strip_html_comments_preserving_fences(raw_text: str) -> list[str]:
