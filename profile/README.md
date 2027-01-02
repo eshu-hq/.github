@@ -152,6 +152,7 @@ Experimental, outside those 21 optional collectors:
 | Repository | What it does |
 | --- | --- |
 | [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) | Shared Go contracts for building your own collector or client |
+| [eshu-registry](https://github.com/eshu-hq/eshu-registry) | Community extension registry that compiles reviewed records into a signed index (discovery-only; never grants runtime trust) |
 | [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) | Helm chart for shared team and pilot cluster deployments, Docker Compose for local evaluation, and GitOps examples |
 | [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) | End-to-end tests that exercise the whole platform together |
 | [eshu-website](https://github.com/eshu-hq/eshu-website) | The public marketing website (`geteshu.com`) |
