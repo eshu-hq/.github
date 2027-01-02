@@ -449,8 +449,11 @@ else
 	cat "$work/out"
 fi
 
-# 8h. Opt-in --require-shared-deps-section: default-off passes; RED when missing
-# section or missing eshu-sdk/eshu-parser reference; GREEN when documented.
+# 8h. Opt-in --require-shared-deps-section: default-off passes; RED on missing
+# section, empty heading-only section, HTML-commented heading/body, unanchored
+# token, sibling section reference, fenced-code heading, or missing AGENTS.md;
+# GREEN for separate Shared Dependencies (eshu-sdk) and Anti-Duplication (eshu-parser)
+# fixtures plus REQUIRE_SHARED_DEPS_SECTION=true env var.
 sd_missing="$work/shared-deps-missing"
 make_valid_repo "$sd_missing"
 run_expect 0 "GREEN: missing Shared Dependencies section passes by default (opt-in)" "$sd_missing"
@@ -463,33 +466,123 @@ else
 	cat "$work/out"
 fi
 
-sd_no_ref="$work/shared-deps-no-ref"
-make_valid_repo "$sd_no_ref"
-cat >>"$sd_no_ref/AGENTS.md" <<'EOF'
+sd_heading_only="$work/shared-deps-heading-only"
+make_valid_repo "$sd_heading_only"
+cat >>"$sd_heading_only/AGENTS.md" <<'EOF'
 
-## Shared Dependencies & Anti-Duplication
+## Shared Dependencies & Anti-Duplication (eshu-sdk & eshu-parser)
+EOF
+run_expect 1 "RED: heading-only Shared Dependencies section without body fails" \
+	"$sd_heading_only" --require-shared-deps-section
+
+sd_commented="$work/shared-deps-commented"
+make_valid_repo "$sd_commented"
+cat >>"$sd_commented/AGENTS.md" <<'EOF'
+
+<!--
+## Shared Dependencies (eshu-sdk)
+
+Use eshu-sdk.
+-->
+EOF
+run_expect 1 "RED: HTML-commented Shared Dependencies section fails" \
+	"$sd_commented" --require-shared-deps-section
+
+sd_commented_body="$work/shared-deps-commented-body"
+make_valid_repo "$sd_commented_body"
+cat >>"$sd_commented_body/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+<!-- eshu-sdk -->
+EOF
+run_expect 1 "RED: Shared Dependencies section with only HTML-commented ref fails" \
+	"$sd_commented_body" --require-shared-deps-section
+
+sd_unanchored="$work/shared-deps-unanchored"
+make_valid_repo "$sd_unanchored"
+cat >>"$sd_unanchored/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+Use fake-eshu-sdk-clone instead.
+EOF
+run_expect 1 "RED: unanchored substring fake-eshu-sdk-clone fails" \
+	"$sd_unanchored" --require-shared-deps-section
+
+sd_sibling="$work/shared-deps-sibling"
+make_valid_repo "$sd_sibling"
+cat >>"$sd_sibling/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
 
 Do not duplicate shared helpers locally.
+
+## Other Section
+
+This repo uses eshu-sdk elsewhere.
 EOF
-run_expect 1 "RED: Shared Dependencies section without eshu-sdk/eshu-parser reference fails" \
-	"$sd_no_ref" --require-shared-deps-section
+run_expect 1 "RED: eshu-sdk only in a later sibling section fails" \
+	"$sd_sibling" --require-shared-deps-section
+
+sd_fenced="$work/shared-deps-fenced"
+make_valid_repo "$sd_fenced"
+cat >>"$sd_fenced/AGENTS.md" <<'EOF'
+
+```markdown
+## Shared Dependencies
+
+Use eshu-sdk.
+```
+EOF
+run_expect 1 "RED: Shared Dependencies heading inside fenced code block fails" \
+	"$sd_fenced" --require-shared-deps-section
+
+sd_no_agents="$work/shared-deps-no-agents"
+make_valid_repo "$sd_no_agents"
+rm -f "$sd_no_agents/AGENTS.md"
+run_expect 1 "RED: missing AGENTS.md fails --require-shared-deps-section even with --no-agents-md" \
+	"$sd_no_agents" --no-agents-md --require-shared-deps-section
 if grep -Fq '[agents-shared-deps]' "$work/out"; then
-	ok "RED: missing module reference carries [agents-shared-deps] tag"
+	ok "RED: missing AGENTS.md carries [agents-shared-deps] tag"
 else
-	bad "RED: missing module reference missing [agents-shared-deps] tag"
+	bad "RED: missing AGENTS.md missing [agents-shared-deps] tag"
 	cat "$work/out"
 fi
 
-sd_valid="$work/shared-deps-valid"
-make_valid_repo "$sd_valid"
-cat >>"$sd_valid/AGENTS.md" <<'EOF'
+sd_valid_sdk="$work/shared-deps-valid-sdk"
+make_valid_repo "$sd_valid_sdk"
+cat >>"$sd_valid_sdk/AGENTS.md" <<'EOF'
 
-## Shared Dependencies & Anti-Duplication (eshu-sdk & eshu-parser)
+## Shared Dependencies
 
-Consume `github.com/eshu-hq/eshu-sdk/*` and `github.com/eshu-hq/eshu-parser` as needed.
+Consume `github.com/eshu-hq/eshu-sdk/collector` as needed.
 EOF
-run_expect 0 "GREEN: valid Shared Dependencies section passes with --require-shared-deps-section" \
-	"$sd_valid" --require-shared-deps-section
+run_expect 0 "GREEN: Shared Dependencies section referencing eshu-sdk passes" \
+	"$sd_valid_sdk" --require-shared-deps-section
+
+sd_valid_parser="$work/shared-deps-valid-parser"
+make_valid_repo "$sd_valid_parser"
+cat >>"$sd_valid_parser/AGENTS.md" <<'EOF'
+
+## Anti-Duplication
+
+Consume `github.com/eshu-hq/eshu-parser` behind CGO as needed.
+EOF
+run_expect 0 "GREEN: Anti-Duplication section referencing eshu-parser passes" \
+	"$sd_valid_parser" --require-shared-deps-section
+
+if REQUIRE_SHARED_DEPS_SECTION=true bash "$script" "$sd_missing" >"$work/out" 2>&1; then
+	bad "RED: REQUIRE_SHARED_DEPS_SECTION=true env var unexpectedly passed"
+else
+	ok "RED: REQUIRE_SHARED_DEPS_SECTION=true env var fails on missing section"
+fi
+if REQUIRE_SHARED_DEPS_SECTION=true bash "$script" "$sd_valid_sdk" >"$work/out" 2>&1; then
+	ok "GREEN: REQUIRE_SHARED_DEPS_SECTION=true env var passes on valid section"
+else
+	bad "GREEN: REQUIRE_SHARED_DEPS_SECTION=true env var failed"
+	cat "$work/out"
+fi
 
 # 9. Dogfood: this repository (.github) passes with org-repo opt-outs.
 run_expect 0 "GREEN: eshu-hq/.github itself passes link and README checks" "." \

@@ -746,6 +746,10 @@ def check_manifest(
     return findings
 
 
+SHARED_DEP_REF_RE = re.compile(r"(?<![A-Za-z0-9_-])(?:eshu-sdk|eshu-parser)(?![A-Za-z0-9_-])")
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+
+
 def check_shared_deps_section(root_real: str) -> list[tuple[str, int, str, str]]:
     agents_rel = "AGENTS.md"
     agents_abs = os.path.join(root_real, agents_rel)
@@ -761,9 +765,14 @@ def check_shared_deps_section(root_real: str) -> list[tuple[str, int, str, str]]
 
     try:
         with open(agents_abs, "r", encoding="utf-8", errors="replace") as fh:
-            lines = fh.readlines()
+            raw_text = fh.read()
     except OSError as exc:
         return [(agents_rel, 1, "read-error", str(exc))]
+
+    # Strip HTML comments while preserving line numbers so commented-out
+    # headings or module names cannot satisfy the check.
+    cleaned_text = HTML_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), raw_text)
+    lines = cleaned_text.splitlines()
 
     in_fence = False
     fence_char = ""
@@ -772,8 +781,7 @@ def check_shared_deps_section(root_real: str) -> list[tuple[str, int, str, str]]
     section_level = 0
     section_body: list[str] = []
 
-    for line_no, raw_line in enumerate(lines, start=1):
-        line = raw_line.rstrip("\r\n")
+    for line_no, line in enumerate(lines, start=1):
         if in_fence:
             close_re = re.compile(
                 r"^[ ]{0,3}" + re.escape(fence_char) + "{" + str(fence_len) + r",}[ \t]*$"
@@ -805,7 +813,6 @@ def check_shared_deps_section(root_real: str) -> list[tuple[str, int, str, str]]
             elif "shared dependencies" in norm or "anti-duplication" in norm:
                 section_line = line_no
                 section_level = level
-                section_body.append(line)
         elif section_line:
             section_body.append(line)
 
@@ -819,14 +826,14 @@ def check_shared_deps_section(root_real: str) -> list[tuple[str, int, str, str]]
             )
         ]
 
-    body_text = "\n".join(section_body)
-    if "eshu-sdk" not in body_text and "eshu-parser" not in body_text:
+    body_text = "\n".join(section_body).strip()
+    if not body_text or not SHARED_DEP_REF_RE.search(body_text):
         return [
             (
                 agents_rel,
                 section_line,
                 "agents-shared-deps",
-                "AGENTS.md Shared Dependencies section must reference canonical shared modules (eshu-sdk and/or eshu-parser)",
+                "AGENTS.md Shared Dependencies section body must reference canonical shared modules (eshu-sdk and/or eshu-parser)",
             )
         ]
     return []
