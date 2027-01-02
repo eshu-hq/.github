@@ -90,13 +90,32 @@ check_bool_default_true() {
 	fi
 }
 
+check_bool_default_false() {
+	local wf="$1" inp="$2" desc="$3"
+	if awk -v n="$inp" '
+		$0 == "      " n ":" { inin = 1; next }
+		inin && /^      [a-z]/ { exit }
+		inin && /default: / { d = $0; sub(/.*default: /, "", d) }
+		inin && /type: / { t = $0; sub(/.*type: /, "", t) }
+		END { exit !(d == "false" && t == "boolean") }' "$wf"; then
+		ok "$desc"
+	else
+		bad "$desc"
+	fi
+}
+
+check_bool_default_false "$wf_standalone" "require-shared-deps-section" "docs-check.yml: require-shared-deps-section defaults to boolean false"
+check_in_job "$wf_standalone" "docs-check" '^ +REQUIRE_SHARED_DEPS_SECTION: [$][{][{] inputs[.]require-shared-deps-section [}][}]$' "docs-check.yml: wires REQUIRE_SHARED_DEPS_SECTION env"
+
 for wf in "$wf_collector" "$wf_multimod" "$wf_deploy"; do
 	name="$(basename "$wf")"
 	check_bool_default_true "$wf" "run-docs-check" "$name: run-docs-check defaults to boolean true"
 	check_bool_default_true "$wf" "require-readme" "$name: require-readme defaults to boolean true"
 	check_bool_default_true "$wf" "require-agents-md" "$name: require-agents-md defaults to boolean true"
+	check_bool_default_false "$wf" "require-shared-deps-section" "$name: require-shared-deps-section defaults to boolean false"
 	check_bool_default_true "$wf" "require-telemetry-doc" "$name: require-telemetry-doc defaults to boolean true"
 	check_bool_default_true "$wf" "require-doc-go" "$name: require-doc-go defaults to boolean true"
+	check_in_job "$wf" "docs-check" '^ +REQUIRE_SHARED_DEPS_SECTION: [$][{][{] inputs[.]require-shared-deps-section [}][}]$' "$name: wires REQUIRE_SHARED_DEPS_SECTION env"
 	if grep -Eq '^      docs-check-skip-paths:' "$wf"; then
 		ok "$name: docs-check-skip-paths input declared"
 	else
@@ -583,6 +602,97 @@ else
 	bad "GREEN: REQUIRE_SHARED_DEPS_SECTION=true env var failed"
 	cat "$work/out"
 fi
+
+# Literal inline `<!--` before a fenced block must not corrupt fence tracking.
+sd_inline_comment_bypass="$work/shared-deps-inline-comment-bypass"
+make_valid_repo "$sd_inline_comment_bypass"
+cat >>"$sd_inline_comment_bypass/AGENTS.md" <<'EOF'
+
+Do not leave `<!--` markers in docs.
+
+```markdown
+-->
+## Shared Dependencies
+
+Use eshu-sdk.
+```
+EOF
+run_expect 1 "RED: inline backtick <!-- before fenced example cannot bypass gate" \
+	"$sd_inline_comment_bypass" --require-shared-deps-section
+
+sd_inline_comment_valid="$work/shared-deps-inline-comment-valid"
+make_valid_repo "$sd_inline_comment_valid"
+cat >>"$sd_inline_comment_valid/AGENTS.md" <<'EOF'
+
+Do not leave `<!--` markers in docs.
+
+```markdown
+example -->
+```
+
+## Shared Dependencies
+
+Use `github.com/eshu-hq/eshu-sdk/collector`.
+EOF
+run_expect 0 "GREEN: inline backtick <!-- before fenced block does not hide real section" \
+	"$sd_inline_comment_valid" --require-shared-deps-section
+
+# Setext headings: sibling setext heading closes section; valid setext heading passes.
+sd_setext_leak="$work/shared-deps-setext-leak"
+make_valid_repo "$sd_setext_leak"
+cat >>"$sd_setext_leak/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+No module named here.
+
+Other Section
+-------------
+
+Uses eshu-sdk in another section.
+EOF
+run_expect 1 "RED: Setext H2 closes Shared Dependencies section before later eshu-sdk mention" \
+	"$sd_setext_leak" --require-shared-deps-section
+
+sd_setext_valid="$work/shared-deps-setext-valid"
+make_valid_repo "$sd_setext_valid"
+cat >>"$sd_setext_valid/AGENTS.md" <<'EOF'
+
+Shared Dependencies & Anti-Duplication
+--------------------------------------
+
+Consume `github.com/eshu-hq/eshu-sdk/otel` as needed.
+EOF
+run_expect 0 "GREEN: valid Setext H2 Shared Dependencies section passes" \
+	"$sd_setext_valid" --require-shared-deps-section
+
+# Child subheading alone (no prose body) must fail.
+sd_child_heading_only="$work/shared-deps-child-heading-only"
+make_valid_repo "$sd_child_heading_only"
+cat >>"$sd_child_heading_only/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+### eshu-sdk
+EOF
+run_expect 1 "RED: child subheading containing eshu-sdk without body prose fails" \
+	"$sd_child_heading_only" --require-shared-deps-section
+
+# Earlier unrelated Anti-Duplication heading does not block a valid later Shared Dependencies section.
+sd_second_section="$work/shared-deps-second-section"
+make_valid_repo "$sd_second_section"
+cat >>"$sd_second_section/AGENTS.md" <<'EOF'
+
+## Test Anti-Duplication
+
+Share table helpers in tests.
+
+## Shared Dependencies
+
+Consume `github.com/eshu-hq/eshu-sdk/collector` as needed.
+EOF
+run_expect 0 "GREEN: earlier unrelated Anti-Duplication heading does not shadow valid Shared Dependencies section" \
+	"$sd_second_section" --require-shared-deps-section
 
 # 9. Dogfood: this repository (.github) passes with org-repo opt-outs.
 run_expect 0 "GREEN: eshu-hq/.github itself passes link and README checks" "." \

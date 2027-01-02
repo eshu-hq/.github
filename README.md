@@ -287,10 +287,15 @@ and execute on **docs-only PRs as well as code PRs**:
    `_`, and doc path + section heading pointers (such as
    `README section "Operator signals"` or `docs/reference/telemetry.md#metrics`)
    resolve to an existing file and heading.
+5. **Opt-in shared-dependencies section** (`--require-shared-deps-section` /
+   `require-shared-deps-section: false` by default) — verifies root `AGENTS.md`
+   carries a `Shared Dependencies` or `Anti-Duplication` section whose
+   non-commented body references `eshu-sdk` and/or `eshu-parser`.
 
 ```bash
 bash scripts/docs-check.sh
 bash scripts/docs-check.sh --no-telemetry-doc --skip-paths selftest
+bash scripts/docs-check.sh --require-shared-deps-section
 ```
 
 Standalone reusable workflow invocation:
@@ -302,6 +307,7 @@ jobs:
     with:
       require-readme: true
       require-agents-md: true
+      require-shared-deps-section: false
       require-telemetry-doc: true
       require-doc-go: true
       skip-paths: ''
@@ -310,7 +316,8 @@ jobs:
 `docs-check` is also wired default-on (`run-docs-check: true`) into
 `go-collector-ci.yml`, `go-multi-module-ci.yml`, and `deploy-ci.yml` (gated
 independently of Go/deploy path filters so docs-only PRs are never skipped),
-with opt-out inputs `run-docs-check`, `require-readme`, `require-agents-md`,
+with opt-out/opt-in inputs `run-docs-check`, `require-readme`,
+`require-agents-md`, `require-shared-deps-section` (default `false`),
 `require-telemetry-doc`, `require-doc-go`, and `docs-check-skip-paths`.
 
 **Consumer migration note:** Because downstream callers pin reusable workflows
