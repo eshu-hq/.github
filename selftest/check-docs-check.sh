@@ -55,7 +55,7 @@ if grep -Eq '^  contents: read$' "$wf_standalone"; then
 else
 	bad "docs-check.yml missing contents: read"
 fi
-stray_standalone=$(grep -nE 'inputs\.(working-directory|require-readme|require-agents-md|require-telemetry-doc|require-doc-go|check-links|check-manifest|skip-paths)' "$wf_standalone" | grep -vE '^[0-9]+: +(DOCS_CHECK_ROOT|REQUIRE_README|REQUIRE_AGENTS_MD|REQUIRE_TELEMETRY_DOC|REQUIRE_DOC_GO|CHECK_LINKS|CHECK_MANIFEST|DOCS_CHECK_SKIP_PATHS): ' || true)
+stray_standalone=$(grep -nE 'inputs\.(working-directory|require-readme|require-agents-md|require-shared-deps-section|require-telemetry-doc|require-doc-go|check-links|check-manifest|skip-paths)' "$wf_standalone" | grep -vE '^[0-9]+: +(DOCS_CHECK_ROOT|REQUIRE_README|REQUIRE_AGENTS_MD|REQUIRE_SHARED_DEPS_SECTION|REQUIRE_TELEMETRY_DOC|REQUIRE_DOC_GO|CHECK_LINKS|CHECK_MANIFEST|DOCS_CHECK_SKIP_PATHS): ' || true)
 if [ -z "$stray_standalone" ]; then
 	ok "docs-check.yml inputs reach shell only via env:"
 else
@@ -106,7 +106,7 @@ for wf in "$wf_collector" "$wf_multimod" "$wf_deploy"; do
 	check_in_job "$wf" "docs-check" '^    timeout-minutes: 5$' "$name: docs-check sets timeout-minutes: 5"
 	check_in_job "$wf" "docs-check" '^      contents: read$' "$name: docs-check declares contents: read"
 	check_in_job "$wf" "ci-complete" 'docs-check' "$name: ci-complete needs docs-check"
-	stray=$(grep -nE 'inputs\.(require-readme|require-agents-md|require-telemetry-doc|require-doc-go|docs-check-skip-paths)' "$wf" | grep -vE '^[0-9]+: +(REQUIRE_README|REQUIRE_AGENTS_MD|REQUIRE_TELEMETRY_DOC|REQUIRE_DOC_GO|DOCS_CHECK_SKIP_PATHS): ' || true)
+	stray=$(grep -nE 'inputs\.(require-readme|require-agents-md|require-shared-deps-section|require-telemetry-doc|require-doc-go|docs-check-skip-paths)' "$wf" | grep -vE '^[0-9]+: +(REQUIRE_README|REQUIRE_AGENTS_MD|REQUIRE_SHARED_DEPS_SECTION|REQUIRE_TELEMETRY_DOC|REQUIRE_DOC_GO|DOCS_CHECK_SKIP_PATHS): ' || true)
 	if [ -z "$stray" ]; then
 		ok "$name: docs-check inputs reach shell only via env:"
 	else
@@ -448,6 +448,48 @@ else
 	bad "RED: symlink escape missing [broken-link] tag"
 	cat "$work/out"
 fi
+
+# 8h. Opt-in --require-shared-deps-section: default-off passes; RED when missing
+# section or missing eshu-sdk/eshu-parser reference; GREEN when documented.
+sd_missing="$work/shared-deps-missing"
+make_valid_repo "$sd_missing"
+run_expect 0 "GREEN: missing Shared Dependencies section passes by default (opt-in)" "$sd_missing"
+run_expect 1 "RED: missing Shared Dependencies section fails with --require-shared-deps-section" \
+	"$sd_missing" --require-shared-deps-section
+if grep -Fq '[agents-shared-deps]' "$work/out"; then
+	ok "RED: missing Shared Dependencies section carries [agents-shared-deps] tag"
+else
+	bad "RED: missing Shared Dependencies section missing [agents-shared-deps] tag"
+	cat "$work/out"
+fi
+
+sd_no_ref="$work/shared-deps-no-ref"
+make_valid_repo "$sd_no_ref"
+cat >>"$sd_no_ref/AGENTS.md" <<'EOF'
+
+## Shared Dependencies & Anti-Duplication
+
+Do not duplicate shared helpers locally.
+EOF
+run_expect 1 "RED: Shared Dependencies section without eshu-sdk/eshu-parser reference fails" \
+	"$sd_no_ref" --require-shared-deps-section
+if grep -Fq '[agents-shared-deps]' "$work/out"; then
+	ok "RED: missing module reference carries [agents-shared-deps] tag"
+else
+	bad "RED: missing module reference missing [agents-shared-deps] tag"
+	cat "$work/out"
+fi
+
+sd_valid="$work/shared-deps-valid"
+make_valid_repo "$sd_valid"
+cat >>"$sd_valid/AGENTS.md" <<'EOF'
+
+## Shared Dependencies & Anti-Duplication (eshu-sdk & eshu-parser)
+
+Consume `github.com/eshu-hq/eshu-sdk/*` and `github.com/eshu-hq/eshu-parser` as needed.
+EOF
+run_expect 0 "GREEN: valid Shared Dependencies section passes with --require-shared-deps-section" \
+	"$sd_valid" --require-shared-deps-section
 
 # 9. Dogfood: this repository (.github) passes with org-repo opt-outs.
 run_expect 0 "GREEN: eshu-hq/.github itself passes link and README checks" "." \
