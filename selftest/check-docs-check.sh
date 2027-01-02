@@ -55,7 +55,7 @@ if grep -Eq '^  contents: read$' "$wf_standalone"; then
 else
 	bad "docs-check.yml missing contents: read"
 fi
-stray_standalone=$(grep -nE 'inputs\.(working-directory|require-readme|require-agents-md|require-telemetry-doc|require-doc-go|check-links|check-manifest|skip-paths)' "$wf_standalone" | grep -vE '^[0-9]+: +(DOCS_CHECK_ROOT|REQUIRE_README|REQUIRE_AGENTS_MD|REQUIRE_TELEMETRY_DOC|REQUIRE_DOC_GO|CHECK_LINKS|CHECK_MANIFEST|DOCS_CHECK_SKIP_PATHS): ' || true)
+stray_standalone=$(grep -nE 'inputs\.(working-directory|require-readme|require-agents-md|require-shared-deps-section|require-telemetry-doc|require-doc-go|check-links|check-manifest|skip-paths)' "$wf_standalone" | grep -vE '^[0-9]+: +(DOCS_CHECK_ROOT|REQUIRE_README|REQUIRE_AGENTS_MD|REQUIRE_SHARED_DEPS_SECTION|REQUIRE_TELEMETRY_DOC|REQUIRE_DOC_GO|CHECK_LINKS|CHECK_MANIFEST|DOCS_CHECK_SKIP_PATHS): ' || true)
 if [ -z "$stray_standalone" ]; then
 	ok "docs-check.yml inputs reach shell only via env:"
 else
@@ -90,13 +90,32 @@ check_bool_default_true() {
 	fi
 }
 
+check_bool_default_false() {
+	local wf="$1" inp="$2" desc="$3"
+	if awk -v n="$inp" '
+		$0 == "      " n ":" { inin = 1; next }
+		inin && /^      [a-z]/ { exit }
+		inin && /default: / { d = $0; sub(/.*default: /, "", d) }
+		inin && /type: / { t = $0; sub(/.*type: /, "", t) }
+		END { exit !(d == "false" && t == "boolean") }' "$wf"; then
+		ok "$desc"
+	else
+		bad "$desc"
+	fi
+}
+
+check_bool_default_false "$wf_standalone" "require-shared-deps-section" "docs-check.yml: require-shared-deps-section defaults to boolean false"
+check_in_job "$wf_standalone" "docs-check" '^ +REQUIRE_SHARED_DEPS_SECTION: [$][{][{] inputs[.]require-shared-deps-section [}][}]$' "docs-check.yml: wires REQUIRE_SHARED_DEPS_SECTION env"
+
 for wf in "$wf_collector" "$wf_multimod" "$wf_deploy"; do
 	name="$(basename "$wf")"
 	check_bool_default_true "$wf" "run-docs-check" "$name: run-docs-check defaults to boolean true"
 	check_bool_default_true "$wf" "require-readme" "$name: require-readme defaults to boolean true"
 	check_bool_default_true "$wf" "require-agents-md" "$name: require-agents-md defaults to boolean true"
+	check_bool_default_false "$wf" "require-shared-deps-section" "$name: require-shared-deps-section defaults to boolean false"
 	check_bool_default_true "$wf" "require-telemetry-doc" "$name: require-telemetry-doc defaults to boolean true"
 	check_bool_default_true "$wf" "require-doc-go" "$name: require-doc-go defaults to boolean true"
+	check_in_job "$wf" "docs-check" '^ +REQUIRE_SHARED_DEPS_SECTION: [$][{][{] inputs[.]require-shared-deps-section [}][}]$' "$name: wires REQUIRE_SHARED_DEPS_SECTION env"
 	if grep -Eq '^      docs-check-skip-paths:' "$wf"; then
 		ok "$name: docs-check-skip-paths input declared"
 	else
@@ -106,7 +125,7 @@ for wf in "$wf_collector" "$wf_multimod" "$wf_deploy"; do
 	check_in_job "$wf" "docs-check" '^    timeout-minutes: 5$' "$name: docs-check sets timeout-minutes: 5"
 	check_in_job "$wf" "docs-check" '^      contents: read$' "$name: docs-check declares contents: read"
 	check_in_job "$wf" "ci-complete" 'docs-check' "$name: ci-complete needs docs-check"
-	stray=$(grep -nE 'inputs\.(require-readme|require-agents-md|require-telemetry-doc|require-doc-go|docs-check-skip-paths)' "$wf" | grep -vE '^[0-9]+: +(REQUIRE_README|REQUIRE_AGENTS_MD|REQUIRE_TELEMETRY_DOC|REQUIRE_DOC_GO|DOCS_CHECK_SKIP_PATHS): ' || true)
+	stray=$(grep -nE 'inputs\.(require-readme|require-agents-md|require-shared-deps-section|require-telemetry-doc|require-doc-go|docs-check-skip-paths)' "$wf" | grep -vE '^[0-9]+: +(REQUIRE_README|REQUIRE_AGENTS_MD|REQUIRE_SHARED_DEPS_SECTION|REQUIRE_TELEMETRY_DOC|REQUIRE_DOC_GO|DOCS_CHECK_SKIP_PATHS): ' || true)
 	if [ -z "$stray" ]; then
 		ok "$name: docs-check inputs reach shell only via env:"
 	else
@@ -448,6 +467,250 @@ else
 	bad "RED: symlink escape missing [broken-link] tag"
 	cat "$work/out"
 fi
+
+# 8h. Opt-in --require-shared-deps-section: default-off passes; RED on missing
+# section, empty heading-only section, HTML-commented heading/body, unanchored
+# token, sibling section reference, fenced-code heading, or missing AGENTS.md;
+# GREEN for separate Shared Dependencies (eshu-sdk) and Anti-Duplication (eshu-parser)
+# fixtures plus REQUIRE_SHARED_DEPS_SECTION=true env var.
+sd_missing="$work/shared-deps-missing"
+make_valid_repo "$sd_missing"
+run_expect 0 "GREEN: missing Shared Dependencies section passes by default (opt-in)" "$sd_missing"
+run_expect 1 "RED: missing Shared Dependencies section fails with --require-shared-deps-section" \
+	"$sd_missing" --require-shared-deps-section
+if grep -Fq '[agents-shared-deps]' "$work/out"; then
+	ok "RED: missing Shared Dependencies section carries [agents-shared-deps] tag"
+else
+	bad "RED: missing Shared Dependencies section missing [agents-shared-deps] tag"
+	cat "$work/out"
+fi
+
+sd_heading_only="$work/shared-deps-heading-only"
+make_valid_repo "$sd_heading_only"
+cat >>"$sd_heading_only/AGENTS.md" <<'EOF'
+
+## Shared Dependencies & Anti-Duplication (eshu-sdk & eshu-parser)
+EOF
+run_expect 1 "RED: heading-only Shared Dependencies section without body fails" \
+	"$sd_heading_only" --require-shared-deps-section
+
+sd_commented="$work/shared-deps-commented"
+make_valid_repo "$sd_commented"
+cat >>"$sd_commented/AGENTS.md" <<'EOF'
+
+<!--
+## Shared Dependencies (eshu-sdk)
+
+Use eshu-sdk.
+-->
+EOF
+run_expect 1 "RED: HTML-commented Shared Dependencies section fails" \
+	"$sd_commented" --require-shared-deps-section
+
+sd_commented_body="$work/shared-deps-commented-body"
+make_valid_repo "$sd_commented_body"
+cat >>"$sd_commented_body/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+<!-- eshu-sdk -->
+EOF
+run_expect 1 "RED: Shared Dependencies section with only HTML-commented ref fails" \
+	"$sd_commented_body" --require-shared-deps-section
+
+sd_unanchored="$work/shared-deps-unanchored"
+make_valid_repo "$sd_unanchored"
+cat >>"$sd_unanchored/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+Use fake-eshu-sdk-clone instead.
+EOF
+run_expect 1 "RED: unanchored substring fake-eshu-sdk-clone fails" \
+	"$sd_unanchored" --require-shared-deps-section
+
+sd_sibling="$work/shared-deps-sibling"
+make_valid_repo "$sd_sibling"
+cat >>"$sd_sibling/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+Do not duplicate shared helpers locally.
+
+## Other Section
+
+This repo uses eshu-sdk elsewhere.
+EOF
+run_expect 1 "RED: eshu-sdk only in a later sibling section fails" \
+	"$sd_sibling" --require-shared-deps-section
+
+sd_fenced="$work/shared-deps-fenced"
+make_valid_repo "$sd_fenced"
+cat >>"$sd_fenced/AGENTS.md" <<'EOF'
+
+```markdown
+## Shared Dependencies
+
+Use eshu-sdk.
+```
+EOF
+run_expect 1 "RED: Shared Dependencies heading inside fenced code block fails" \
+	"$sd_fenced" --require-shared-deps-section
+
+sd_no_agents="$work/shared-deps-no-agents"
+make_valid_repo "$sd_no_agents"
+rm -f "$sd_no_agents/AGENTS.md"
+run_expect 1 "RED: missing AGENTS.md fails --require-shared-deps-section even with --no-agents-md" \
+	"$sd_no_agents" --no-agents-md --require-shared-deps-section
+if grep -Fq '[agents-shared-deps]' "$work/out"; then
+	ok "RED: missing AGENTS.md carries [agents-shared-deps] tag"
+else
+	bad "RED: missing AGENTS.md missing [agents-shared-deps] tag"
+	cat "$work/out"
+fi
+
+sd_valid_sdk="$work/shared-deps-valid-sdk"
+make_valid_repo "$sd_valid_sdk"
+cat >>"$sd_valid_sdk/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+Consume `github.com/eshu-hq/eshu-sdk/collector` as needed.
+EOF
+run_expect 0 "GREEN: Shared Dependencies section referencing eshu-sdk passes" \
+	"$sd_valid_sdk" --require-shared-deps-section
+
+sd_valid_parser="$work/shared-deps-valid-parser"
+make_valid_repo "$sd_valid_parser"
+cat >>"$sd_valid_parser/AGENTS.md" <<'EOF'
+
+## Anti-Duplication
+
+Consume `github.com/eshu-hq/eshu-parser` behind CGO as needed.
+EOF
+run_expect 0 "GREEN: Anti-Duplication section referencing eshu-parser passes" \
+	"$sd_valid_parser" --require-shared-deps-section
+
+if REQUIRE_SHARED_DEPS_SECTION=true bash "$script" "$sd_missing" >"$work/out" 2>&1; then
+	bad "RED: REQUIRE_SHARED_DEPS_SECTION=true env var unexpectedly passed"
+else
+	ok "RED: REQUIRE_SHARED_DEPS_SECTION=true env var fails on missing section"
+fi
+if REQUIRE_SHARED_DEPS_SECTION=true bash "$script" "$sd_valid_sdk" >"$work/out" 2>&1; then
+	ok "GREEN: REQUIRE_SHARED_DEPS_SECTION=true env var passes on valid section"
+else
+	bad "GREEN: REQUIRE_SHARED_DEPS_SECTION=true env var failed"
+	cat "$work/out"
+fi
+
+# Literal inline `<!--` before a fenced block must not corrupt fence tracking.
+sd_inline_comment_bypass="$work/shared-deps-inline-comment-bypass"
+make_valid_repo "$sd_inline_comment_bypass"
+cat >>"$sd_inline_comment_bypass/AGENTS.md" <<'EOF'
+
+Do not leave `<!--` markers in docs.
+
+```markdown
+-->
+## Shared Dependencies
+
+Use eshu-sdk.
+```
+EOF
+run_expect 1 "RED: inline backtick <!-- before fenced example cannot bypass gate" \
+	"$sd_inline_comment_bypass" --require-shared-deps-section
+
+sd_inline_comment_valid="$work/shared-deps-inline-comment-valid"
+make_valid_repo "$sd_inline_comment_valid"
+cat >>"$sd_inline_comment_valid/AGENTS.md" <<'EOF'
+
+Do not leave `<!--` markers in docs.
+
+```markdown
+example -->
+```
+
+## Shared Dependencies
+
+Use `github.com/eshu-hq/eshu-sdk/collector`.
+EOF
+run_expect 0 "GREEN: inline backtick <!-- before fenced block does not hide real section" \
+	"$sd_inline_comment_valid" --require-shared-deps-section
+
+# Fenced unclosed HTML comment before a real Shared Dependencies section + trailing comment -> GREEN.
+sd_fenced_unclosed_comment="$work/shared-deps-fenced-unclosed-comment"
+make_valid_repo "$sd_fenced_unclosed_comment"
+cat >>"$sd_fenced_unclosed_comment/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+```html
+<!-- example unclosed comment inside fence
+```
+
+Use `github.com/eshu-hq/eshu-sdk/collector`.
+
+<!-- closed later -->
+EOF
+run_expect 0 "GREEN: fenced unclosed HTML comment does not swallow later eshu-sdk reference" \
+	"$sd_fenced_unclosed_comment" --require-shared-deps-section
+
+# Setext headings: sibling setext heading closes section; valid setext heading passes.
+sd_setext_leak="$work/shared-deps-setext-leak"
+make_valid_repo "$sd_setext_leak"
+cat >>"$sd_setext_leak/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+No module named here.
+
+Other Section
+-------------
+
+Uses eshu-sdk in another section.
+EOF
+run_expect 1 "RED: Setext H2 closes Shared Dependencies section before later eshu-sdk mention" \
+	"$sd_setext_leak" --require-shared-deps-section
+
+sd_setext_valid="$work/shared-deps-setext-valid"
+make_valid_repo "$sd_setext_valid"
+cat >>"$sd_setext_valid/AGENTS.md" <<'EOF'
+
+Shared Dependencies & Anti-Duplication
+--------------------------------------
+
+Consume `github.com/eshu-hq/eshu-sdk/otel` as needed.
+EOF
+run_expect 0 "GREEN: valid Setext H2 Shared Dependencies section passes" \
+	"$sd_setext_valid" --require-shared-deps-section
+
+# Child subheading alone (no prose body) must fail.
+sd_child_heading_only="$work/shared-deps-child-heading-only"
+make_valid_repo "$sd_child_heading_only"
+cat >>"$sd_child_heading_only/AGENTS.md" <<'EOF'
+
+## Shared Dependencies
+
+### eshu-sdk
+EOF
+run_expect 1 "RED: child subheading containing eshu-sdk without body prose fails" \
+	"$sd_child_heading_only" --require-shared-deps-section
+
+# Earlier unrelated Anti-Duplication heading does not block a valid later Shared Dependencies section.
+sd_second_section="$work/shared-deps-second-section"
+make_valid_repo "$sd_second_section"
+cat >>"$sd_second_section/AGENTS.md" <<'EOF'
+
+## Test Anti-Duplication
+
+Share table helpers in tests.
+
+## Shared Dependencies
+
+Consume `github.com/eshu-hq/eshu-sdk/collector` as needed.
+EOF
+run_expect 0 "GREEN: earlier unrelated Anti-Duplication heading does not shadow valid Shared Dependencies section" \
+	"$sd_second_section" --require-shared-deps-section
 
 # 9. Dogfood: this repository (.github) passes with org-repo opt-outs.
 run_expect 0 "GREEN: eshu-hq/.github itself passes link and README checks" "." \

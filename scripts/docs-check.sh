@@ -12,16 +12,18 @@
 #   scripts/docs-check.sh [--root DIR] [--skip-paths PATTERNS]
 #                         [--no-readme] [--no-agents-md] [--no-telemetry-doc]
 #                         [--no-doc-go] [--no-links] [--no-manifest]
+#                         [--require-shared-deps-section]
 #
-# Environment (CLI flags override env; boolean defaults are true):
-#   DOCS_CHECK_ROOT        Root directory to check (default: .).
-#   REQUIRE_README         Require root README.md (default: true).
-#   REQUIRE_AGENTS_MD      Require root AGENTS.md (default: true).
-#   REQUIRE_TELEMETRY_DOC  Require docs/reference/telemetry.md (default: true).
-#   REQUIRE_DOC_GO         Require doc.go in non-test Go packages (default: true).
-#   CHECK_LINKS            Check relative Markdown links (default: true).
-#   CHECK_MANIFEST         Check manifest.yaml consistency if present (default: true).
-#   DOCS_CHECK_SKIP_PATHS  Comma- or newline-separated repo-relative prefixes/globs to skip.
+# Environment (CLI flags override env; boolean defaults are true unless noted):
+#   DOCS_CHECK_ROOT              Root directory to check (default: .).
+#   REQUIRE_README               Require root README.md (default: true).
+#   REQUIRE_AGENTS_MD            Require root AGENTS.md (default: true).
+#   REQUIRE_TELEMETRY_DOC        Require docs/reference/telemetry.md (default: true).
+#   REQUIRE_DOC_GO               Require doc.go in non-test Go packages (default: true).
+#   CHECK_LINKS                  Check relative Markdown links (default: true).
+#   CHECK_MANIFEST               Check manifest.yaml consistency if present (default: true).
+#   REQUIRE_SHARED_DEPS_SECTION  Require Shared Dependencies section in AGENTS.md (default: false).
+#   DOCS_CHECK_SKIP_PATHS        Comma- or newline-separated repo-relative prefixes/globs to skip.
 #
 # Exit codes:
 #   0  All enabled checks passed.
@@ -36,11 +38,12 @@ require_telemetry_doc="${REQUIRE_TELEMETRY_DOC:-true}"
 require_doc_go="${REQUIRE_DOC_GO:-true}"
 check_links="${CHECK_LINKS:-true}"
 check_manifest="${CHECK_MANIFEST:-true}"
+require_shared_deps_section="${REQUIRE_SHARED_DEPS_SECTION:-false}"
 skip_paths="${DOCS_CHECK_SKIP_PATHS:-}"
 root_set=0
 
 usage() {
-	sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -78,6 +81,10 @@ while [ "$#" -gt 0 ]; do
 		;;
 	--no-manifest)
 		check_manifest="false"
+		shift
+		;;
+	--require-shared-deps-section)
+		require_shared_deps_section="true"
 		shift
 		;;
 	-h | --help)
@@ -739,6 +746,212 @@ def check_manifest(
     return findings
 
 
+SHARED_DEP_REF_RE = re.compile(r"(?<![A-Za-z0-9_-])(?:eshu-sdk|eshu-parser)(?![A-Za-z0-9_-])")
+
+
+def strip_html_comments_preserving_fences(raw_text: str) -> list[str]:
+    """Strip HTML comments outside fenced code blocks and inline code spans,
+    preserving line count so line numbers remain accurate."""
+    lines = raw_text.splitlines()
+    out: list[str] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    in_comment = False
+
+    for line in lines:
+        if in_fence:
+            close_re = re.compile(
+                r"^[ ]{0,3}" + re.escape(fence_char) + "{" + str(fence_len) + r",}[ \t]*$"
+            )
+            if close_re.match(line):
+                in_fence = False
+            out.append(line)
+            continue
+
+        if not in_comment:
+            fm = FENCE_OPEN_RE.match(line)
+            if fm:
+                marker, rest = fm.group(1), fm.group(2)
+                if marker[0] != "`" or "`" not in rest:
+                    in_fence = True
+                    fence_char = marker[0]
+                    fence_len = len(marker)
+                    out.append(line)
+                    continue
+
+        # Process HTML comments on this line while respecting inline backtick spans.
+        buf: list[str] = []
+        i = 0
+        n = len(line)
+        while i < n:
+            if in_comment:
+                end = line.find("-->", i)
+                if end == -1:
+                    i = n
+                else:
+                    in_comment = False
+                    i = end + 3
+            elif line[i] == "`":
+                j = i
+                while j < n and line[j] == "`":
+                    j += 1
+                run_len = j - i
+                k = j
+                closed = -1
+                while k < n:
+                    if line[k] == "`":
+                        m = k
+                        while m < n and line[m] == "`":
+                            m += 1
+                        if m - k == run_len:
+                            closed = m
+                            break
+                        k = m
+                    else:
+                        k += 1
+                if closed != -1:
+                    buf.append(line[i:closed])
+                    i = closed
+                else:
+                    buf.append(line[i:j])
+                    i = j
+            elif line.startswith("<!--", i):
+                in_comment = True
+                i += 4
+            else:
+                buf.append(line[i])
+                i += 1
+        out.append("".join(buf))
+    return out
+
+
+def check_shared_deps_section(root_real: str) -> list[tuple[str, int, str, str]]:
+    agents_rel = "AGENTS.md"
+    agents_abs = os.path.join(root_real, agents_rel)
+    if not os.path.isfile(agents_abs) or os.path.getsize(agents_abs) == 0:
+        return [
+            (
+                agents_rel,
+                1,
+                "agents-shared-deps",
+                "AGENTS.md is missing or empty; add a '## Shared Dependencies & Anti-Duplication (eshu-sdk & eshu-parser)' section",
+            )
+        ]
+
+    try:
+        with open(agents_abs, "r", encoding="utf-8", errors="replace") as fh:
+            raw_text = fh.read()
+    except OSError as exc:
+        return [(agents_rel, 1, "read-error", str(exc))]
+
+    lines = strip_html_comments_preserving_fences(raw_text)
+
+    # Collect all matching sections (supporting both ATX and Setext headings)
+    # without appending heading/subheading lines to section_body.
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    sections: list[tuple[int, list[str]]] = []
+    cur_line = 0
+    cur_level = 0
+    cur_body: list[str] = []
+
+    def close_section() -> None:
+        nonlocal cur_line, cur_level, cur_body
+        if cur_line:
+            sections.append((cur_line, cur_body))
+            cur_line = 0
+            cur_level = 0
+            cur_body = []
+
+    def handle_heading(line_no: int, level: int, heading_text: str) -> None:
+        nonlocal cur_line, cur_level, cur_body
+        norm = normalize_heading_text(heading_text)
+        if cur_line:
+            if level <= cur_level:
+                close_section()
+            else:
+                # Child subheading inside the active section: do not count as body text.
+                return
+        if not cur_line and ("shared dependencies" in norm or "anti-duplication" in norm):
+            cur_line = line_no
+            cur_level = level
+            cur_body = []
+
+    n = len(lines)
+    idx = 0
+    while idx < n:
+        line_no = idx + 1
+        line = lines[idx]
+        if in_fence:
+            close_re = re.compile(
+                r"^[ ]{0,3}" + re.escape(fence_char) + "{" + str(fence_len) + r",}[ \t]*$"
+            )
+            if close_re.match(line):
+                in_fence = False
+            if cur_line:
+                cur_body.append(line)
+            idx += 1
+            continue
+
+        fm = FENCE_OPEN_RE.match(line)
+        if fm:
+            marker, rest = fm.group(1), fm.group(2)
+            if marker[0] != "`" or "`" not in rest:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+                if cur_line:
+                    cur_body.append(line)
+                idx += 1
+                continue
+
+        am = re.match(r"^[ ]{0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$", line)
+        if am:
+            handle_heading(line_no, len(am.group(1)), am.group(2).strip())
+            idx += 1
+            continue
+
+        # Check Setext heading (non-empty text line followed by === or --- underline).
+        if line.strip() and idx + 1 < n and SETEXT_UNDERLINE_RE.match(lines[idx + 1]):
+            underline = lines[idx + 1].strip()
+            level = 1 if underline.startswith("=") else 2
+            handle_heading(line_no, level, line.strip())
+            idx += 2
+            continue
+
+        if cur_line:
+            cur_body.append(line)
+        idx += 1
+
+    close_section()
+
+    if not sections:
+        return [
+            (
+                agents_rel,
+                1,
+                "agents-shared-deps",
+                "AGENTS.md is missing a '## Shared Dependencies & Anti-Duplication (eshu-sdk & eshu-parser)' section documenting current shared modules, as-needed eshu-sdk/* and eshu-parser usage, and repo boundary exclusions",
+            )
+        ]
+
+    for _, body_lines in sections:
+        body_text = "\n".join(body_lines).strip()
+        if body_text and SHARED_DEP_REF_RE.search(body_text):
+            return []
+
+    return [
+        (
+            agents_rel,
+            sections[0][0],
+            "agents-shared-deps",
+            "AGENTS.md Shared Dependencies section body must reference canonical shared modules (eshu-sdk and/or eshu-parser)",
+        )
+    ]
+
+
 def main() -> int:
     root = os.environ.get("DOCS_CHECK_ROOT", ".") or "."
     if not os.path.isdir(root):
@@ -752,6 +965,7 @@ def main() -> int:
     require_doc_go = parse_bool("REQUIRE_DOC_GO", True)
     do_links = parse_bool("CHECK_LINKS", True)
     do_manifest = parse_bool("CHECK_MANIFEST", True)
+    require_shared_deps = parse_bool("REQUIRE_SHARED_DEPS_SECTION", False)
     skip_patterns = parse_skip_paths(os.environ.get("DOCS_CHECK_SKIP_PATHS", ""))
 
     findings: list[tuple[str, int, str, str]] = []
@@ -766,6 +980,8 @@ def main() -> int:
         findings.extend(check_doc_go_coverage(root_real, skip_patterns))
     if do_manifest:
         findings.extend(check_manifest(root_real, skip_patterns))
+    if require_shared_deps:
+        findings.extend(check_shared_deps_section(root_real))
 
     if findings:
         in_gha = os.environ.get("GITHUB_ACTIONS") == "true"
@@ -789,5 +1005,6 @@ REQUIRE_TELEMETRY_DOC="$require_telemetry_doc" \
 REQUIRE_DOC_GO="$require_doc_go" \
 CHECK_LINKS="$check_links" \
 CHECK_MANIFEST="$check_manifest" \
+REQUIRE_SHARED_DEPS_SECTION="$require_shared_deps_section" \
 DOCS_CHECK_SKIP_PATHS="$skip_paths" \
 python3 "$checker"
